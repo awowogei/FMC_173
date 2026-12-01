@@ -1,20 +1,21 @@
-use std::collections::{HashMap, HashSet};
-
 use fmc::{
     blocks::{BlockData, BlockPosition, BlockSpawnFunctions},
     ecs::system::EntityCommands,
-    interfaces::{HeldInterfaceStack, InterfaceEvents, InterfaceSystems, RegisterInterfaceNode},
     items::ItemStack,
     networking::Server,
-    players::Player,
+    plugins::PluginMessage,
     prelude::*,
-    protocol::messages,
+    protocol::plugins::PluginPacket,
     world::{BlockUpdate, WorldMap},
 };
 use serde::{Deserialize, Serialize};
 
 use super::Blocks;
 use crate::{
+    interfaces::{
+        Allowed, Interface, InterfaceCursor, InterfaceItemInteraction, InterfaceViewers,
+        InterfaceVisibility, ItemInterface,
+    },
     items::{
         Items,
         crafting::{CraftingGrid, Recipes},
@@ -25,18 +26,37 @@ use crate::{
 pub struct FurnacePlugin;
 impl Plugin for FurnacePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(FurnaceRegistry::default())
+        app.add_plugin_message::<FurnaceUpdate>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
                 (
                     handle_block_hits,
                     furnace,
-                    handle_interface_events.in_set(InterfaceSystems::HandleEvents),
-                    handle_despawn,
+                    handle_furnace_updates,
+                    save_furnaces,
                 ),
             );
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FurnaceSlot {
+    Crucible,
+    Fuel,
+    Output,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub enum FurnaceUpdate {
+    Action(InterfaceItemInteraction<FurnaceSlot>),
+    ItemStacks(Vec<(FurnaceSlot, ItemStack)>),
+    Stages { heat: u8, progress: u8 },
+}
+
+impl PluginPacket for FurnaceUpdate {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("furnace");
 }
 
 #[derive(Component, Serialize, Deserialize)]
@@ -72,7 +92,9 @@ impl Furnace {
             .get("smelting")
             .get_output(&self.crucible)
             .is_some_and(|output| {
-                self.output.is_empty() || self.output.item() == Some(output.item())
+                self.output.is_empty()
+                    || (self.output.item() == Some(output.item())
+                        && self.output.remaining_capacity() >= output.per_craft())
             });
 
         if can_smelt {
@@ -97,101 +119,43 @@ impl Furnace {
         return false;
     }
 
-    fn heat_stage(&self) -> usize {
-        (self.heat / self.heat_max * HEAT_STAGES).ceil() as usize
+    fn heat_stage(&self) -> u8 {
+        (self.heat / self.heat_max * HEAT_STAGES).ceil() as u8
     }
 
-    fn progress_stage(&self) -> usize {
+    fn progress_stage(&self) -> u8 {
         let Some(progress) = self.progress else {
             return 0;
         };
 
-        (progress / SMELT_TIME * PROGRESS_STAGES).floor() as usize
+        (progress / SMELT_TIME * PROGRESS_STAGES).floor() as u8
     }
 
-    fn build_heat_interface(&self) -> messages::InterfaceNodeVisibilityUpdate {
-        let mut node_update = messages::InterfaceNodeVisibilityUpdate::default();
-        let heat_stage = self.heat_stage();
-
-        for stage in 0..heat_stage {
-            node_update.set_visible(format!("furnace/fire/{}", stage));
+    fn stages(&self) -> FurnaceUpdate {
+        FurnaceUpdate::Stages {
+            heat: self.heat_stage(),
+            progress: self.progress_stage(),
         }
-
-        for stage in heat_stage..HEAT_STAGES as usize {
-            node_update.set_hidden(format!("furnace/fire/{}", stage));
-        }
-
-        node_update
     }
 
-    fn build_progress_interface(&self) -> messages::InterfaceNodeVisibilityUpdate {
-        let mut node_update = messages::InterfaceNodeVisibilityUpdate::default();
-        let progress_stage = self.progress_stage();
-
-        for stage in 0..progress_stage {
-            node_update.set_visible(format!("furnace/progress/{}", stage));
-        }
-
-        for stage in progress_stage..PROGRESS_STAGES as usize {
-            node_update.set_hidden(format!("furnace/progress/{}", stage));
-        }
-
-        node_update
-    }
-
-    fn build_item_box_interface(&self) -> messages::InterfaceItemBoxUpdate {
-        let mut item_box_update = messages::InterfaceItemBoxUpdate::default();
-        for (item_stack, path) in [
-            (&self.crucible[0], "furnace/crucible"),
-            (&self.fuel, "furnace/fuel"),
-            (&self.output, "furnace/output"),
-        ] {
-            if !item_stack.is_empty() {
-                item_box_update.add_itembox(
-                    path,
-                    0,
-                    item_stack.item().unwrap().id,
-                    item_stack.size(),
-                    None,
-                    None,
-                );
-            } else {
-                item_box_update.add_empty_itembox(path, 0);
-            }
-        }
-
-        item_box_update
+    fn item_stacks(&self) -> FurnaceUpdate {
+        FurnaceUpdate::ItemStacks(vec![
+            (FurnaceSlot::Crucible, self.crucible[0].clone()),
+            (FurnaceSlot::Fuel, self.fuel.clone()),
+            (FurnaceSlot::Output, self.output.clone()),
+        ])
     }
 }
 
-#[derive(Resource, Default)]
-struct FurnaceRegistry {
-    furnace_to_players: HashMap<Entity, HashSet<Entity>>,
-    player_to_furnace: HashMap<Entity, Entity>,
-}
+impl ItemInterface for Furnace {
+    type Slot = FurnaceSlot;
 
-impl FurnaceRegistry {
-    fn remove_furnace(&mut self, furnace_entity: Entity) {
-        if let Some(player_entities) = self.furnace_to_players.remove(&furnace_entity) {
-            for entity in player_entities {
-                self.player_to_furnace.remove(&entity);
-            }
+    fn slot(&mut self, slot: FurnaceSlot) -> Option<(&mut ItemStack, Allowed)> {
+        match slot {
+            FurnaceSlot::Crucible => Some((&mut self.crucible[0], Allowed::Everything)),
+            FurnaceSlot::Fuel => Some((&mut self.fuel, Allowed::Everything)),
+            FurnaceSlot::Output => Some((&mut self.output, Allowed::Nothing)),
         }
-    }
-
-    fn set_active_furnace(&mut self, player_entity: Entity, furnace_entity: Entity) {
-        if let Some(old_table_entity) = self.player_to_furnace.remove(&player_entity) {
-            self.furnace_to_players
-                .get_mut(&old_table_entity)
-                .unwrap()
-                .remove(&player_entity);
-        }
-
-        self.furnace_to_players
-            .entry(furnace_entity)
-            .or_default()
-            .insert(player_entity);
-        self.player_to_furnace.insert(player_entity, furnace_entity);
     }
 }
 
@@ -208,7 +172,7 @@ fn spawn_function(commands: &mut EntityCommands, block_data: Option<&BlockData>)
         commands.insert(Furnace::new());
     }
 
-    commands.insert(HandInteractions::default());
+    commands.insert((HandInteractions::default(), Interface::new("furnace")));
 }
 
 const HEAT_STAGES: f32 = 12.0;
@@ -222,11 +186,15 @@ fn furnace(
     time: Res<Time>,
     recipes: Res<Recipes>,
     items: Res<Items>,
-    registry: Res<FurnaceRegistry>,
+    viewers: InterfaceViewers,
     mut furnaces_query: Query<(Entity, &BlockPosition, &mut Furnace)>,
     mut block_update_writer: MessageWriter<BlockUpdate>,
 ) {
-    for (entity, block_position, mut furnace) in furnaces_query.iter_mut() {
+    for (furnace_entity, block_position, mut furnace) in furnaces_query.iter_mut() {
+        if furnace.heat == 0.0 && !furnace.on {
+            continue;
+        }
+
         let prev_heat = furnace.heat_stage();
         furnace.heat = (furnace.heat - time.delta_secs()).max(0.0);
 
@@ -236,9 +204,7 @@ fn furnace(
         }
 
         if prev_heat != furnace.heat_stage() {
-            if let Some(players) = registry.furnace_to_players.get(&entity) {
-                net.send_many(players, furnace.build_heat_interface());
-            }
+            net.send_many(viewers.get(furnace_entity), furnace.stages().to_message());
         }
 
         if furnace.heat != 0.0 && !furnace.on {
@@ -265,139 +231,98 @@ fn furnace(
             furnace.progress = Some(progress + time.delta_secs());
 
             if prev_progress != furnace.progress_stage() {
-                if let Some(players) = registry.furnace_to_players.get(&entity) {
-                    net.send_many(players, furnace.build_progress_interface());
-                }
+                net.send_many(viewers.get(furnace_entity), furnace.stages().to_message());
             }
 
             if progress >= SMELT_TIME {
                 let smelting = recipes.get("smelting");
-                if let Some(output) = smelting.craft(&mut furnace.crucible, 1) {
-                    // Furnaces can store an unlimited amount of items in its output
-                    let size = furnace.output.size() + output.size();
-                    furnace.output = ItemStack::new(output.item().unwrap().id, size);
+                if let Some(mut output) = smelting.craft(&mut furnace.crucible, 1) {
+                    output.put(&mut furnace.output, u32::MAX);
                 }
 
                 furnace.progress = None;
 
                 furnace.cold_start(&items, &recipes);
 
-                if let Some(players) = registry.furnace_to_players.get(&entity) {
-                    net.send_many(players, furnace.build_item_box_interface());
-                    net.send_many(players, furnace.build_progress_interface());
-                }
+                net.send_many(
+                    viewers.get(furnace_entity),
+                    furnace.item_stacks().to_message(),
+                );
+                net.send_many(viewers.get(furnace_entity), furnace.stages().to_message());
             }
         }
     }
 }
 
-fn handle_interface_events(
+fn handle_furnace_updates(
     net: Res<Server>,
-    registry: Res<FurnaceRegistry>,
+    viewers: InterfaceViewers,
     items: Res<Items>,
     recipes: Res<Recipes>,
-    mut player_query: Query<&mut HeldInterfaceStack, With<Player>>,
-    mut input_events: Query<(Entity, &mut Furnace, &mut InterfaceEvents), Changed<InterfaceEvents>>,
+    mut messages: MessageReader<PluginMessage<FurnaceUpdate>>,
+    mut cursors: Query<&mut InterfaceCursor>,
+    mut furnace_query: Query<&mut Furnace>,
 ) {
-    for (furnace_entity, mut furnace, mut events) in input_events.iter_mut() {
-        for event in events.read() {
-            let mut held_item = player_query.get_mut(event.player_entity).unwrap();
+    for message in messages.read() {
+        let FurnaceUpdate::Action(action) = message.message else {
+            net.disconnect(message.player_entity);
+            continue;
+        };
 
-            if let messages::InterfaceInteraction::TakeItem {
-                interface_path,
-                quantity,
-                ..
-            } = &*event
-            {
-                if interface_path.ends_with("crucible") {
-                    held_item.take(&mut furnace.crucible[0], *quantity);
-                } else if interface_path.ends_with("fuel") {
-                    held_item.take(&mut furnace.fuel, *quantity);
-                } else if interface_path.ends_with("output") {
-                    held_item.take(&mut furnace.output, *quantity);
-                }
-            } else if let messages::InterfaceInteraction::PlaceItem {
-                interface_path,
-                quantity,
-                ..
-            } = &*event
-            {
-                if interface_path.ends_with("crucible") {
-                    held_item.place(&mut furnace.crucible[0], *quantity);
-                } else if interface_path.ends_with("fuel") {
-                    held_item.place(&mut furnace.fuel, *quantity);
-                }
-            }
+        let Some(furnace_entity) = viewers.get_player_target(message.player_entity, "furnace")
+        else {
+            continue;
+        };
 
-            furnace.cold_start(&items, &recipes);
-            net.send_many(
-                &registry.furnace_to_players[&furnace_entity],
-                furnace.build_heat_interface(),
-            );
-            net.send_many(
-                &registry.furnace_to_players[&furnace_entity],
-                furnace.build_progress_interface(),
-            );
-            net.send_many(
-                &registry.furnace_to_players[&furnace_entity],
-                furnace.build_item_box_interface(),
-            );
-        }
+        let Ok(mut furnace) = furnace_query.get_mut(furnace_entity) else {
+            continue;
+        };
+
+        let Ok(mut cursor) = cursors.get_mut(message.player_entity) else {
+            continue;
+        };
+
+        furnace.apply(action, &mut cursor);
+        furnace.cold_start(&items, &recipes);
+
+        net.send_many(
+            viewers.get(furnace_entity),
+            furnace.item_stacks().to_message(),
+        );
+        net.send_many(viewers.get(furnace_entity), furnace.stages().to_message());
     }
 }
 
 fn handle_block_hits(
     net: Res<Server>,
-    mut registry: ResMut<FurnaceRegistry>,
+    mut viewers: InterfaceViewers,
     mut block_hits: Query<(Entity, &Furnace, &mut HandInteractions), Changed<HandInteractions>>,
-    mut registration_events: MessageWriter<RegisterInterfaceNode>,
 ) {
     for (furnace_entity, furnace, mut block_hits) in block_hits.iter_mut() {
         for player_entity in block_hits.read() {
-            registry.set_active_furnace(player_entity, furnace_entity);
+            viewers.register(player_entity, furnace_entity);
 
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("furnace/crucible"),
-                node_entity: furnace_entity,
-            });
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("furnace/fuel"),
-                node_entity: furnace_entity,
-            });
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("furnace/output"),
-                node_entity: furnace_entity,
-            });
-
-            net.send_one(player_entity, furnace.build_heat_interface());
-            net.send_one(player_entity, furnace.build_progress_interface());
-            net.send_one(player_entity, furnace.build_item_box_interface());
-
+            net.send_one(player_entity, furnace.item_stacks().to_message());
+            net.send_one(player_entity, furnace.stages().to_message());
             net.send_one(
                 player_entity,
-                messages::InterfaceVisibilityUpdate {
-                    interface_path: "furnace".to_owned(),
-                    visible: true,
-                },
+                InterfaceVisibility::Open("furnace".to_owned()).to_message(),
             );
         }
     }
 }
 
-fn save_state(mut table_query: Query<(&Furnace, &mut BlockData), Changed<Furnace>>) {
-    for (furnace, mut block_data) in table_query.iter_mut() {
-        *block_data = bincode::serialize(furnace).map(BlockData).unwrap();
-    }
-}
-
-fn handle_despawn(
-    mut registry: ResMut<FurnaceRegistry>,
-    mut despawned_tables: RemovedComponents<Furnace>,
+fn save_furnaces(
+    furnaces: Query<(&BlockPosition, Ref<Furnace>), Changed<Furnace>>,
+    mut block_update_writer: MessageWriter<BlockUpdate>,
 ) {
-    for furnace_entity in despawned_tables.read() {
-        registry.remove_furnace(furnace_entity)
+    for (block_position, furnace) in furnaces.iter() {
+        if furnace.is_added() {
+            continue;
+        }
+        block_update_writer.write(BlockUpdate::Data {
+            position: *block_position,
+            block_data: Some(bincode::serialize(&*furnace).map(BlockData).unwrap()),
+        });
     }
 }

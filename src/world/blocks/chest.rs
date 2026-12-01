@@ -1,35 +1,48 @@
-use std::collections::{HashMap, HashSet};
-
 use fmc::{
     blocks::{BlockData, BlockPosition, BlockSpawnFunctions},
     ecs::system::EntityCommands,
-    interfaces::{HeldInterfaceStack, InterfaceEvents, InterfaceSystems, RegisterInterfaceNode},
     items::ItemStack,
     networking::Server,
-    players::Player,
+    plugins::PluginMessage,
     prelude::*,
-    protocol::messages,
+    protocol::plugins::PluginPacket,
     world::BlockUpdate,
 };
 use serde::{Deserialize, Serialize};
 
 use super::Blocks;
-use crate::players::HandInteractions;
+use crate::{
+    interfaces::{
+        Allowed, Interface, InterfaceCursor, InterfaceItemInteraction, InterfaceViewers,
+        InterfaceVisibility, ItemInterface,
+    },
+    players::HandInteractions,
+};
 
 pub struct ChestPlugin;
 impl Plugin for ChestPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ChestRegistry::default())
+        app.add_plugin_message::<ChestUpdate>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
-                (
-                    handle_block_hits,
-                    handle_interface_events.in_set(InterfaceSystems::HandleEvents),
-                    handle_despawn,
-                ),
+                (handle_block_hits, handle_chest_updates, save_chests),
             );
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ChestSlot(pub u8);
+
+#[derive(Serialize, Deserialize, Debug)]
+pub enum ChestUpdate {
+    Action(InterfaceItemInteraction<ChestSlot>),
+    ItemStacks(Vec<(ChestSlot, ItemStack)>),
+}
+
+impl PluginPacket for ChestUpdate {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("chest");
 }
 
 #[derive(Component, Serialize, Deserialize)]
@@ -44,56 +57,23 @@ impl Chest {
         }
     }
 
-    fn build_interface(&self) -> messages::InterfaceItemBoxUpdate {
-        let mut item_box_update = messages::InterfaceItemBoxUpdate::default();
-        for (i, item_stack) in self.inventory.iter().enumerate() {
-            if !item_stack.is_empty() {
-                item_box_update.add_itembox(
-                    "chest",
-                    i as u32,
-                    item_stack.item().unwrap().id,
-                    item_stack.size(),
-                    None,
-                    None,
-                );
-            } else {
-                item_box_update.add_empty_itembox("chest", i as u32);
-            }
-        }
-
-        item_box_update
+    fn item_stacks(&self) -> ChestUpdate {
+        ChestUpdate::ItemStacks(
+            self.inventory
+                .iter()
+                .enumerate()
+                .map(|(index, stack)| (ChestSlot(index as u8), stack.clone()))
+                .collect(),
+        )
     }
 }
 
-#[derive(Resource, Default)]
-struct ChestRegistry {
-    chest_to_players: HashMap<Entity, HashSet<Entity>>,
-    player_to_chest: HashMap<Entity, Entity>,
-}
+impl ItemInterface for Chest {
+    type Slot = ChestSlot;
 
-impl ChestRegistry {
-    fn remove_chest(&mut self, crafting_table_entity: Entity) {
-        if let Some(player_entities) = self.chest_to_players.remove(&crafting_table_entity) {
-            for entity in player_entities {
-                self.player_to_chest.remove(&entity);
-            }
-        }
-    }
-
-    fn set_active_chest(&mut self, player_entity: Entity, crafting_table_entity: Entity) {
-        if let Some(old_table_entity) = self.player_to_chest.remove(&player_entity) {
-            self.chest_to_players
-                .get_mut(&old_table_entity)
-                .unwrap()
-                .remove(&player_entity);
-        }
-
-        self.chest_to_players
-            .entry(crafting_table_entity)
-            .or_default()
-            .insert(player_entity);
-        self.player_to_chest
-            .insert(player_entity, crafting_table_entity);
+    fn slot(&mut self, ChestSlot(index): ChestSlot) -> Option<(&mut ItemStack, Allowed)> {
+        let stack = self.inventory.get_mut(index as usize)?;
+        Some((stack, Allowed::Everything))
     }
 }
 
@@ -109,72 +89,69 @@ fn spawn_function(commands: &mut EntityCommands, block_data: Option<&BlockData>)
         commands.insert(Chest::new());
     }
 
-    commands.insert(HandInteractions::default());
+    commands.insert((HandInteractions::default(), Interface::new("chest")));
 }
 
-fn handle_interface_events(
+fn handle_chest_updates(
     net: Res<Server>,
-    registry: Res<ChestRegistry>,
-    mut player_query: Query<&mut HeldInterfaceStack, With<Player>>,
-    mut input_events: Query<
-        (Entity, &BlockPosition, &mut Chest, &mut InterfaceEvents),
-        Changed<InterfaceEvents>,
-    >,
-    mut block_update_writer: MessageWriter<BlockUpdate>,
+    viewers: InterfaceViewers,
+    mut messages: MessageReader<PluginMessage<ChestUpdate>>,
+    mut cursors: Query<&mut InterfaceCursor>,
+    mut chest_query: Query<&mut Chest>,
 ) {
-    for (chest_entity, block_position, mut chest, mut events) in input_events.iter_mut() {
-        for event in events.read() {
-            let mut held_item = player_query.get_mut(event.player_entity).unwrap();
+    for message in messages.read() {
+        let ChestUpdate::Action(action) = message.message else {
+            net.disconnect(message.player_entity);
+            continue;
+        };
 
-            held_item.transfer(&event, &mut chest.inventory);
+        let Some(chest_entity) = viewers.get_player_target(message.player_entity, "chest") else {
+            continue;
+        };
 
-            block_update_writer.write(BlockUpdate::Data {
-                position: *block_position,
-                block_data: Some(serde_json::to_vec(&*chest).map(BlockData).unwrap()),
-            });
+        let Ok(mut chest) = chest_query.get_mut(chest_entity) else {
+            continue;
+        };
 
-            net.send_many(
-                &registry.chest_to_players[&chest_entity],
-                chest.build_interface(),
-            );
-        }
+        let Ok(mut cursor) = cursors.get_mut(message.player_entity) else {
+            continue;
+        };
+
+        chest.apply(action, &mut cursor);
+
+        net.send_many(viewers.get(chest_entity), chest.item_stacks().to_message());
     }
 }
 
 fn handle_block_hits(
     net: Res<Server>,
-    mut registry: ResMut<ChestRegistry>,
+    mut viewers: InterfaceViewers,
     mut block_hits: Query<(Entity, &Chest, &mut HandInteractions), Changed<HandInteractions>>,
-    mut registration_events: MessageWriter<RegisterInterfaceNode>,
 ) {
     for (chest_entity, chest, mut block_hits) in block_hits.iter_mut() {
         for player_entity in block_hits.read() {
-            registry.set_active_chest(player_entity, chest_entity);
+            viewers.register(player_entity, chest_entity);
 
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: "chest".to_owned(),
-                node_entity: chest_entity,
-            });
-
-            net.send_one(player_entity, chest.build_interface());
-
+            net.send_one(player_entity, chest.item_stacks().to_message());
             net.send_one(
                 player_entity,
-                messages::InterfaceVisibilityUpdate {
-                    interface_path: "chest".to_owned(),
-                    visible: true,
-                },
+                InterfaceVisibility::Open("chest".to_owned()).to_message(),
             );
         }
     }
 }
 
-fn handle_despawn(
-    mut registry: ResMut<ChestRegistry>,
-    mut despawned_tables: RemovedComponents<Chest>,
+fn save_chests(
+    chests: Query<(&BlockPosition, Ref<Chest>), Changed<Chest>>,
+    mut block_update_writer: MessageWriter<BlockUpdate>,
 ) {
-    for chest_entity in despawned_tables.read() {
-        registry.remove_chest(chest_entity)
+    for (block_position, chest) in chests.iter() {
+        if chest.is_added() {
+            continue;
+        }
+        block_update_writer.write(BlockUpdate::Data {
+            position: *block_position,
+            block_data: Some(serde_json::to_vec(&*chest).map(BlockData).unwrap()),
+        });
     }
 }

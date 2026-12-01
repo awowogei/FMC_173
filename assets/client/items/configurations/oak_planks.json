@@ -4,6 +4,6 @@
     "block": "oak_planks",
     "model": "oak_planks",
     "stack_size": 64,
-    "categories": ["fuel"],
+    "tags": ["fuel"],
     "fuel": 30.0
 }

@@ -1,18 +1,18 @@
 use fmc::{
     audio::{AudioPlayer, Sound},
-    interfaces::{InterfaceEvents, InterfaceSystems, RegisterInterfaceNode},
     math::DVec3,
     networking::{NetworkMessage, Server},
     physics::Physics,
-    players::Player,
+    players::{Camera, Player},
+    plugins::PluginMessage,
     prelude::*,
-    protocol::messages,
+    protocol::{messages, plugins::PluginPacket},
     random::Rng,
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::items::DroppedItem;
+use crate::{interfaces::InterfaceVisibility, items::DroppedItem};
 
 use super::{Equipment, GameMode, Inventory, RespawnEvent, movement::MovementPluginPacket};
 
@@ -21,13 +21,13 @@ impl Plugin for HealthPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<PlayerDamageEvent>()
             .add_message::<HealEvent>()
+            .add_plugin_message::<Respawn>()
             .add_systems(
                 Update,
                 (
-                    register_death_interface,
                     change_health,
                     fall_damage.before(change_health),
-                    death_interface.in_set(InterfaceSystems::HandleEvents),
+                    respawn_button,
                 ),
             );
     }
@@ -65,43 +65,30 @@ impl Default for Health {
     }
 }
 
+#[derive(Serialize)]
+pub enum HealthUpdate {
+    Hearts(u32),
+    Visible(bool),
+}
+
+impl PluginPacket for HealthUpdate {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("health");
+}
+
 impl Health {
-    fn build_interface(&self) -> messages::InterfaceNodeVisibilityUpdate {
-        let mut image_update = messages::InterfaceNodeVisibilityUpdate::default();
-
-        for i in 0..self.hearts {
-            image_update.set_visible(format!("health/{}", i + 1));
-        }
-
-        for i in self.hearts..self.max {
-            image_update.set_hidden(format!("health/{}", i + 1));
-        }
-
-        image_update
+    fn build_interface(&self) -> messages::PluginData {
+        HealthUpdate::Hearts(self.hearts).to_message()
     }
 
-    fn take_damage(&mut self, damage: u32) -> messages::InterfaceNodeVisibilityUpdate {
-        let old_hearts = self.hearts;
+    fn take_damage(&mut self, damage: u32) -> messages::PluginData {
         self.hearts = self.hearts.saturating_sub(damage);
-
-        let mut image_update = messages::InterfaceNodeVisibilityUpdate::default();
-        for i in self.hearts..old_hearts {
-            image_update.set_hidden(format!("health/{}", i + 1));
-        }
-
-        image_update
+        HealthUpdate::Hearts(self.hearts).to_message()
     }
 
-    fn heal(&mut self, healing: u32) -> messages::InterfaceNodeVisibilityUpdate {
-        let old_hearts = self.hearts;
+    fn heal(&mut self, healing: u32) -> messages::PluginData {
         self.hearts = self.hearts.saturating_add(healing).min(self.max);
-
-        let mut image_update = messages::InterfaceNodeVisibilityUpdate::default();
-        for i in old_hearts..self.hearts {
-            image_update.set_visible(format!("health/{}", i + 1));
-        }
-
-        image_update
+        HealthUpdate::Hearts(self.hearts).to_message()
     }
 
     pub fn is_dead(&self) -> bool {
@@ -144,20 +131,22 @@ impl Default for FallDamage {
 }
 
 fn fall_damage(
-    mut fall_damage_query: Query<&mut FallDamage, With<Player>>,
-    mut position_events: MessageReader<NetworkMessage<messages::PlayerPosition>>,
+    mut fall_damage_query: Query<(&mut FallDamage, &Camera), With<Player>>,
+    mut position_events: MessageReader<NetworkMessage<messages::CameraPosition>>,
     mut damage_events: MessageWriter<PlayerDamageEvent>,
 ) {
     for position_update in position_events.read() {
-        let mut fall_damage = fall_damage_query
+        let (mut fall_damage, camera) = fall_damage_query
             .get_mut(position_update.player_entity)
             .unwrap();
+
+        let position = position_update.position - camera.translation;
 
         let now = std::time::Instant::now();
         // TODO: The velocity is not stable when falling? Varies greatly from values of -8 to -3
         // to -20 where it should be either strictly increasing or decreasing
         // This will sometimes cause fall damage to be negated.
-        let velocity = (position_update.position.y - fall_damage.last_position.y)
+        let velocity = (position.y - fall_damage.last_position.y)
             / now.duration_since(fall_damage.last_update).as_secs_f64();
         if velocity > -0.1 {
             if fall_damage.hearts.saturating_sub(3) != 0 {
@@ -172,12 +161,11 @@ fn fall_damage(
             // If you move slowly downwards you should take no damage
             fall_damage.hearts = 0;
         } else {
-            let blocks_fallen =
-                (fall_damage.last_position.floor() - position_update.position.y.floor()).y;
+            let blocks_fallen = (fall_damage.last_position.floor() - position.y.floor()).y;
             fall_damage.hearts += blocks_fallen.max(0.0) as u32;
         }
 
-        fall_damage.last_position = position_update.position;
+        fall_damage.last_position = position;
         fall_damage.last_update = now;
     }
 }
@@ -212,10 +200,7 @@ fn change_health(
             if health.is_dead() {
                 net.send_one(
                     player_entity,
-                    messages::InterfaceVisibilityUpdate {
-                        interface_path: "death".to_owned(),
-                        visible: true,
-                    },
+                    InterfaceVisibility::Open("death".to_owned()).to_message(),
                 );
             }
         }
@@ -234,11 +219,7 @@ fn change_health(
         if let Some(knock_back) = damage_event.knock_back {
             net.send_one(
                 damage_event.player_entity,
-                messages::PluginData {
-                    plugin: "movement".to_string(),
-                    data: bincode::serialize(&MovementPluginPacket::Velocity(knock_back.as_vec3()))
-                        .unwrap(),
-                },
+                MovementPluginPacket::Velocity(knock_back.as_vec3()).to_message(),
             );
         }
 
@@ -279,10 +260,7 @@ fn change_health(
 
             net.send_one(
                 damage_event.player_entity,
-                messages::InterfaceVisibilityUpdate {
-                    interface_path: "death".to_owned(),
-                    visible: true,
-                },
+                InterfaceVisibility::Open("death".to_owned()).to_message(),
             );
         }
     }
@@ -294,57 +272,28 @@ fn change_health(
     }
 }
 
-#[derive(Component)]
-struct DeathInterface;
+#[derive(Deserialize)]
+struct Respawn;
 
-fn register_death_interface(
-    mut commands: Commands,
-    new_player_query: Query<Entity, Added<Player>>,
-    mut registration_events: MessageWriter<RegisterInterfaceNode>,
-) {
-    for player_entity in new_player_query.iter() {
-        commands.entity(player_entity).with_children(|parent| {
-            let death_interface_entity = parent.spawn(DeathInterface).id();
-
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("death/respawn_button"),
-                node_entity: death_interface_entity,
-            });
-        });
-    }
+impl PluginPacket for Respawn {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("death");
 }
 
-// TODO: This should test that your health is zero. The parent of the DeathInterface is the player
-// it belongs to, just query for parent.
-fn death_interface(
+// TODO: This should test that your health is zero.
+fn respawn_button(
     net: Res<Server>,
-    mut interface_query: Query<
-        &mut InterfaceEvents,
-        (Changed<InterfaceEvents>, With<DeathInterface>),
-    >,
+    mut respawn_requests: MessageReader<PluginMessage<Respawn>>,
     mut respawn_events: MessageWriter<RespawnEvent>,
 ) {
-    for mut interface_events in interface_query.iter_mut() {
-        for interface_interaction in interface_events.read() {
-            if !matches!(
-                *interface_interaction,
-                messages::InterfaceInteraction::Button { .. }
-            ) {
-                continue;
-            }
+    for request in respawn_requests.read() {
+        respawn_events.write(RespawnEvent {
+            player_entity: request.player_entity,
+        });
 
-            respawn_events.write(RespawnEvent {
-                player_entity: interface_interaction.player_entity,
-            });
-
-            net.send_one(
-                interface_interaction.player_entity,
-                messages::InterfaceVisibilityUpdate {
-                    interface_path: "death".to_owned(),
-                    visible: false,
-                },
-            );
-        }
+        net.send_one(
+            request.player_entity,
+            InterfaceVisibility::Close("death".to_owned()).to_message(),
+        );
     }
 }

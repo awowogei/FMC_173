@@ -3,61 +3,59 @@ use crate::fmc::{
         AddCommand, Command, CommandError, CommandErrorEvent, CommandEvent, CommandRegistry,
         CommandSystems,
     },
-    networking::{NetworkEvent, NetworkMessage, Server},
+    networking::{NetworkEvent, Server},
     permissions::{Permissions, Roles},
     players::Player,
+    plugins::PluginMessage,
     prelude::*,
-    protocol::messages,
+    protocol::{messages, plugins::PluginPacket},
 };
-
-pub const CHAT_FONT_SIZE: f32 = 8.0;
-pub const CHAT_TEXT_COLOR: &str = "#ffffff";
+use serde::{Deserialize, Serialize};
 
 pub struct ChatPlugin;
 impl Plugin for ChatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_command::<HelpCommand>().add_systems(
-            Update,
-            (
-                handle_chat_messages.before(CommandSystems::Dispatch),
-                (handle_help_command, send_command_errors).after(CommandSystems::Dispatch),
-                send_connection_messages,
-            ),
-        );
+        app.add_command::<HelpCommand>()
+            .add_plugin_message::<ChatUpdate>()
+            .add_systems(
+                Update,
+                (
+                    handle_chat_messages.before(CommandSystems::Dispatch),
+                    (handle_help_command, send_command_errors).after(CommandSystems::Dispatch),
+                    send_connection_messages,
+                ),
+            );
     }
 }
 
-fn chat_line(text: impl Into<String>) -> messages::InterfaceTextUpdate {
-    messages::InterfaceTextUpdate {
-        interface_path: "chat/history".to_owned(),
-        index: i32::MAX,
-        text: text.into(),
-        font_size: CHAT_FONT_SIZE,
-        color: CHAT_TEXT_COLOR.to_owned(),
-    }
+#[derive(Serialize, Deserialize)]
+struct ChatUpdate(String);
+
+impl PluginPacket for ChatUpdate {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("chat");
+}
+
+fn chat_line(text: impl Into<String>) -> messages::PluginData {
+    ChatUpdate(text.into()).to_message()
 }
 
 fn handle_chat_messages(
     net: Res<Server>,
     player_query: Query<&Player>,
     mut command_events: MessageWriter<CommandEvent>,
-    mut chat_message_query: MessageReader<NetworkMessage<messages::InterfaceTextInput>>,
+    mut chat_message_query: MessageReader<PluginMessage<ChatUpdate>>,
 ) {
     for chat_message in chat_message_query.read() {
-        if &chat_message.interface_path != "chat/input" {
-            continue;
-        }
+        let text = &chat_message.0;
 
         let Ok(player) = player_query.get(chat_message.player_entity) else {
             // TODO: Should probably disconnect
             continue;
         };
 
-        let Some(command_text) = chat_message.text.strip_prefix("/") else {
-            net.broadcast(chat_line(format!(
-                "[{}] {}",
-                &player.username, &chat_message.text
-            )));
+        let Some(command_text) = text.strip_prefix("/") else {
+            net.broadcast(chat_line(format!("[{}] {}", &player.username, text)));
             continue;
         };
 
@@ -160,23 +158,11 @@ fn send_connection_messages(
         match event {
             NetworkEvent::Connected { entity } => {
                 let player = &player_query.get(*entity).unwrap();
-                net.broadcast(messages::InterfaceTextUpdate {
-                    interface_path: "chat/history".to_owned(),
-                    index: i32::MAX,
-                    text: format!("{} joined the game", player.username),
-                    font_size: CHAT_FONT_SIZE,
-                    color: CHAT_TEXT_COLOR.to_owned(),
-                });
+                net.broadcast(chat_line(format!("{} joined the game", player.username)));
             }
             NetworkEvent::Disconnected { entity } => {
                 let player = player_query.get(*entity).unwrap();
-                net.broadcast(messages::InterfaceTextUpdate {
-                    interface_path: "chat/history".to_owned(),
-                    index: i32::MAX,
-                    text: format!("{} left the game", player.username),
-                    font_size: CHAT_FONT_SIZE,
-                    color: CHAT_TEXT_COLOR.to_owned(),
-                });
+                net.broadcast(chat_line(format!("{} left the game", player.username)));
             }
         }
     }

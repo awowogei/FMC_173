@@ -3,16 +3,17 @@ use fmc::{
     commands::{AddCommand, Command, CommandError, CommandErrorEvent, CommandSystems},
     database::Database,
     ecs::query::QueryData,
-    interfaces::{HeldInterfaceStack, InterfaceEvents, InterfaceSystems, RegisterInterfaceNode},
-    items::ItemStack,
     math::{DQuat, DVec3},
     models::{AnimationPlayer, Model, Models},
     networking::{NetworkEvent, NetworkMessage, Server},
     permissions::{Permission, Permissions, Roles},
-    physics::{Collider, Physics},
+    physics::Collider,
     players::{Camera, Player},
     prelude::*,
-    protocol::messages,
+    protocol::{
+        messages,
+        plugins::{PluginId, PluginPacket},
+    },
     visibility::Observers,
     world::{
         WorldMap,
@@ -22,7 +23,8 @@ use fmc::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    items::{DroppedItem, crafting::CraftingGrid},
+    interfaces,
+    items::{Items, crafting::CraftingGrid},
     mobs::MobCap,
     settings::Settings,
     world::{WorldProperties, blocks::Blocks},
@@ -32,18 +34,19 @@ use self::health::HealthBundle;
 
 mod hand;
 mod health;
-mod inventory_interface;
+mod inventory;
 mod movement;
 
 pub use hand::{HandHits, HandInteractions, HandSystems};
-pub use health::{HealEvent, Health, PlayerDamageEvent};
+pub use health::{HealEvent, Health, HealthUpdate, PlayerDamageEvent};
+pub use inventory::{Equipment, Inventory};
 
 pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<RespawnEvent>()
             .add_command::<GameModeCommand>()
-            .add_plugins(inventory_interface::InventoryInterfacePlugin)
+            .add_plugins(inventory::InventoryPlugin)
             .add_plugins(health::HealthPlugin)
             .add_plugins(hand::HandPlugin)
             .add_plugins(movement::MovementPlugin)
@@ -56,7 +59,6 @@ impl Plugin for PlayerPlugin {
                     (add_players, ApplyDeferred).chain(),
                     respawn_players,
                     rotate_player_model,
-                    discard_items.after(InterfaceSystems::HandleEvents),
                 ),
             )
             // Save player after all remaining events have been handled. Avoid dupes and other
@@ -181,51 +183,7 @@ fn handle_gamemode_command(
     }
 }
 
-#[derive(Component, Serialize, Deserialize, Deref, DerefMut, Clone)]
-pub struct Inventory {
-    #[deref]
-    inventory: Vec<ItemStack>,
-    equipped_item: usize,
-}
-
-impl Default for Inventory {
-    fn default() -> Self {
-        let capacity = 36;
-        let mut inventory = Vec::with_capacity(capacity);
-        inventory.resize_with(capacity, ItemStack::default);
-
-        Self {
-            inventory,
-            equipped_item: 0,
-        }
-    }
-}
-
-impl Inventory {
-    pub fn held_item_stack(&self) -> &ItemStack {
-        &self[self.equipped_item]
-    }
-
-    pub fn held_item_stack_mut(&mut self) -> &mut ItemStack {
-        let index = self.equipped_item;
-        &mut self[index]
-    }
-}
-
-// TODO: Move this into Inventory, no clue why I separated them
-//
-/// The equipment the
-#[derive(Component, Default, Serialize, Deserialize, Clone)]
-pub struct Equipment {
-    pub helmet: ItemStack,
-    pub chestplate: ItemStack,
-    pub leggings: ItemStack,
-    pub boots: ItemStack,
-}
-
 // TODO: Steal "Player" struct name from fmc lib and consolidate some of these components
-//
-/// Components a player consists of
 #[derive(Bundle)]
 struct PlayerBundle {
     pub transform: Transform,
@@ -339,8 +297,8 @@ fn add_players(
     settings: Res<Settings>,
     database: Res<Database>,
     models: Res<Models>,
+    items: Res<Items>,
     mut respawn_events: MessageWriter<RespawnEvent>,
-    mut registration_events: MessageWriter<RegisterInterfaceNode>,
     added_players: Query<(Entity, &Player), Added<Player>>,
 ) {
     for (player_entity, player) in added_players.iter() {
@@ -353,26 +311,26 @@ fn add_players(
 
         net.send_one(
             player_entity,
-            messages::Plugin::Enable("movement".to_owned()),
+            messages::Plugin::Enable(PluginId::new("movement")),
         );
 
         net.send_one(
             player_entity,
-            messages::PlayerPosition {
-                position: bundle.transform.translation,
+            messages::Plugin::Enable(PluginId::new("interfaces")),
+        );
+
+        net.send_one(player_entity, interfaces::item_configs(&items));
+
+        net.send_one(
+            player_entity,
+            messages::CameraPosition {
+                position: bundle.transform.translation + bundle.camera.translation,
             },
         );
 
         net.send_one(
             player_entity,
-            messages::PlayerCameraPosition {
-                position: bundle.camera.translation.as_vec3(),
-            },
-        );
-
-        net.send_one(
-            player_entity,
-            messages::PlayerCameraRotation {
+            messages::CameraRotation {
                 rotation: bundle.camera.rotation.as_quat(),
             },
         );
@@ -387,22 +345,12 @@ fn add_players(
         let mut model_observers = Observers::default();
         model_observers.exclude(player_entity);
 
-        let discard_items_entity = commands.spawn(DiscardItems).id();
-        registration_events.write(RegisterInterfaceNode {
-            player_entity,
-            node_path: "".to_owned(),
-            node_entity: discard_items_entity,
-        });
-
-        commands
-            .entity(player_entity)
-            .insert((
-                bundle,
-                Model::Asset(model.id),
-                animation_player,
-                model_observers,
-            ))
-            .add_child(discard_items_entity);
+        commands.entity(player_entity).insert((
+            bundle,
+            Model::Asset(model.id),
+            animation_player,
+            model_observers,
+        ));
     }
 }
 
@@ -480,7 +428,7 @@ fn respawn_players(
     world_properties: Res<WorldProperties>,
     world_map: Res<WorldMap>,
     database: Res<Database>,
-    mut player_query: Query<&mut Transform, With<Player>>,
+    mut player_query: Query<(&mut Transform, &Camera), With<Player>>,
     mut heal_events: MessageWriter<HealEvent>,
     mut respawn_events: MessageReader<RespawnEvent>,
 ) {
@@ -525,7 +473,8 @@ fn respawn_players(
         // TODO: Because of the latency before the client reports back its new position, the player will
         // be alive for a small moment at the spot they died, picking up their items again. So we
         // have to set the position server side too.
-        let mut player_transform = player_query.get_mut(respawn_event.player_entity).unwrap();
+        let (mut player_transform, camera) =
+            player_query.get_mut(respawn_event.player_entity).unwrap();
         player_transform.translation = spawn_position;
 
         heal_events.write(HealEvent {
@@ -535,8 +484,8 @@ fn respawn_players(
 
         net.send_one(
             respawn_event.player_entity,
-            messages::PlayerPosition {
-                position: spawn_position,
+            messages::CameraPosition {
+                position: spawn_position + camera.translation,
             },
         );
     }
@@ -548,7 +497,7 @@ fn respawn_players(
 // models directly, as there will be a small collection of them.
 fn rotate_player_model(
     mut player_query: Query<&mut Transform, With<Player>>,
-    mut camera_rotation_events: MessageReader<NetworkMessage<messages::PlayerCameraRotation>>,
+    mut camera_rotation_events: MessageReader<NetworkMessage<messages::CameraRotation>>,
 ) {
     for rotation_update in camera_rotation_events.read() {
         let mut transform = player_query.get_mut(rotation_update.player_entity).unwrap();
@@ -567,23 +516,11 @@ fn on_gamemode_update(
     for (player_entity, gamemode) in player_query.iter() {
         match gamemode {
             GameMode::Survival => {
-                let mut health_visibility = messages::InterfaceNodeVisibilityUpdate::default();
-                health_visibility.set_visible("health".to_owned());
-                net.send_one(player_entity, health_visibility);
-
-                let hotbar_visibility = messages::InterfaceVisibilityUpdate {
-                    interface_path: "hotbar".to_owned(),
-                    visible: true,
-                };
-                net.send_one(player_entity, hotbar_visibility);
+                net.send_one(player_entity, HealthUpdate::Visible(true).to_message());
 
                 net.send_one(
                     player_entity,
-                    messages::PluginData {
-                        plugin: "movement".to_owned(),
-                        data: bincode::serialize(&movement::MovementPluginPacket::GameMode(0))
-                            .unwrap(),
-                    },
+                    movement::MovementPluginPacket::GameMode(0).to_message(),
                 );
 
                 // Change which mode is selected in the settings to reflect the server value
@@ -597,23 +534,11 @@ fn on_gamemode_update(
                 );
             }
             GameMode::Creative => {
-                let mut health_visibility = messages::InterfaceNodeVisibilityUpdate::default();
-                health_visibility.set_hidden("health".to_owned());
-                net.send_one(player_entity, health_visibility);
-
-                let hotbar_visibility = messages::InterfaceVisibilityUpdate {
-                    interface_path: "hotbar".to_owned(),
-                    visible: true,
-                };
-                net.send_one(player_entity, hotbar_visibility);
+                net.send_one(player_entity, HealthUpdate::Visible(false).to_message());
 
                 net.send_one(
                     player_entity,
-                    messages::PluginData {
-                        plugin: "movement".to_owned(),
-                        data: bincode::serialize(&movement::MovementPluginPacket::GameMode(1))
-                            .unwrap(),
-                    },
+                    movement::MovementPluginPacket::GameMode(1).to_message(),
                 );
 
                 net.send_one(
@@ -626,23 +551,11 @@ fn on_gamemode_update(
                 );
             }
             GameMode::Spectator => {
-                let mut health_visibility = messages::InterfaceNodeVisibilityUpdate::default();
-                health_visibility.set_hidden("health".to_owned());
-                net.send_one(player_entity, health_visibility);
-
-                let hotbar_visibility = messages::InterfaceVisibilityUpdate {
-                    interface_path: "hotbar".to_owned(),
-                    visible: true,
-                };
-                net.send_one(player_entity, hotbar_visibility);
+                net.send_one(player_entity, HealthUpdate::Visible(false).to_message());
 
                 net.send_one(
                     player_entity,
-                    messages::PluginData {
-                        plugin: "movement".to_owned(),
-                        data: bincode::serialize(&movement::MovementPluginPacket::GameMode(2))
-                            .unwrap(),
-                    },
+                    movement::MovementPluginPacket::GameMode(2).to_message(),
                 );
 
                 net.send_one(
@@ -653,41 +566,6 @@ fn on_gamemode_update(
                         selected: 2,
                     },
                 );
-            }
-        }
-    }
-}
-
-#[derive(Component)]
-struct DiscardItems;
-
-fn discard_items(
-    mut commands: Commands,
-    mut inventory_query: Query<(&mut HeldInterfaceStack, &GlobalTransform, &Camera), With<Player>>,
-    mut interface_events: Query<
-        (&mut InterfaceEvents, &ChildOf),
-        (Changed<InterfaceEvents>, With<DiscardItems>),
-    >,
-) {
-    for (mut interface_events, parent) in interface_events.iter_mut() {
-        let (mut held_item, transform, camera) = inventory_query.get_mut(parent.0).unwrap();
-        for event in interface_events.read() {
-            if let messages::InterfaceInteraction::PlaceItem { quantity, .. } = *event {
-                let discarded = held_item.discard(quantity);
-                if discarded.size() == 0 {
-                    continue;
-                }
-
-                let dropped_item_position =
-                    transform.translation() + camera.translation + camera.forward();
-                commands.spawn((
-                    DroppedItem::new(discarded),
-                    Transform::from_translation(dropped_item_position),
-                    Physics {
-                        velocity: camera.forward() * 12.0,
-                        ..default()
-                    },
-                ));
             }
         }
     }

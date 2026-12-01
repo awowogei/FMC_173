@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use fmc::{
     assets::AssetSet,
@@ -95,9 +95,10 @@ pub(crate) fn load_items(
             ItemConfig {
                 id: event.item_id,
                 name: json.name,
+                image: json.image,
+                stack_size: json.stack_size,
                 block,
                 model_id,
-                categories: json.categories,
                 tool: json.tool,
                 damage: json.damage,
                 fuel: json.fuel,
@@ -113,13 +114,12 @@ pub struct ItemConfig {
     pub id: ItemId,
     /// Name shown in interfaces
     pub name: String,
+    pub image: String,
+    pub stack_size: u32,
     /// Block placed by the item
     pub block: Option<BlockId>,
     /// Model used to render the item
     pub model_id: ModelAssetId,
-    /// Names used to categorize the item, e.g "helmet". Used to restrict item placement in
-    /// interfaces.
-    pub categories: HashSet<String>,
     /// Present if the item is used as a tool to break blocks
     pub tool: Option<Tool>,
     pub damage: Option<u32>,
@@ -135,12 +135,12 @@ pub struct Tool {
 #[derive(Deserialize)]
 struct ItemConfigJson {
     name: String,
+    image: String,
+    stack_size: u32,
     /// Block name of the block this item can place.
     block: Option<String>,
     /// Item model filename
     model: String,
-    #[serde(default)]
-    categories: HashSet<String>,
     tool: Option<Tool>,
     damage: Option<u32>,
     fuel: Option<f32>,

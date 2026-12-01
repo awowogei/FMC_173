@@ -33,7 +33,7 @@ fn sorted_indices(input: &[ItemStack]) -> Vec<usize> {
 impl Recipe {
     pub(super) fn craft(&self, input: &mut [ItemStack], mut amount: u32) -> Option<ItemStack> {
         amount = std::cmp::min(
-            amount / self.output.size(),
+            amount,
             self.get_craftable_amount(input) / self.output.size(),
         );
 

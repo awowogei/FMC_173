@@ -248,6 +248,7 @@ enum Pattern {
     Unshaped(unshaped::Pattern),
 }
 
+#[derive(Serialize, Deserialize, Debug)]
 pub struct CraftingOutput {
     item_stack: ItemStack,
     max_craft: u32,

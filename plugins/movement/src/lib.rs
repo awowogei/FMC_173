@@ -19,6 +19,7 @@ const GRAVITY: Vec3 = Vec3::new(0.0, -32.0, 0.0);
 // This is needed so that whenever you land early you can't just instantly jump again.
 // v_t = v_0 * at => (v_t - v_0) / a = t
 const JUMP_TIME: f32 = JUMP_VELOCITY * 1.7 / -GRAVITY.y;
+const EYE_HEIGHT: Vec3 = Vec3::new(0.0, 1.65, 0.0);
 
 type ModelId = u32;
 
@@ -65,6 +66,9 @@ impl fmc::Plugin for MovementPlugin {
         self.properties.last_jump += self.delta_time;
         self.properties.last_spacebar += self.delta_time;
         let keyboard = fmc::get_keyboard();
+        if keyboard.just_pressed(fmc::Key::P) {
+            panic!("test crash");
+        }
         self.toggle_flight(&keyboard);
         match self.properties.game_mode {
             GameMode::Spectator => {
@@ -86,7 +90,7 @@ impl fmc::Plugin for MovementPlugin {
         }
     }
 
-    fn handle_server_data(&mut self, data: Vec<u8>) {
+    fn handle_server_data(&mut self, data: PluginData) {
         #[derive(Deserialize)]
         enum Packet {
             Setup {
@@ -100,7 +104,11 @@ impl fmc::Plugin for MovementPlugin {
             Mode(u32),
         }
 
-        let Ok(packet) = bincode::deserialize::<Packet>(&data) else {
+        impl PluginPacket for Packet {
+            const PLUGIN: &'static str = "movement";
+        }
+
+        let Some(packet) = Packet::from_message(&data) else {
             fmc::log("'Movement' plugin received malformed data from the server");
             return;
         };
@@ -145,7 +153,7 @@ impl fmc::Plugin for MovementPlugin {
 impl MovementPlugin {
     fn toggle_flight(&mut self, keyboard: &fmc::Keyboard) {
         if self.properties.game_mode != GameMode::Creative
-            || !keyboard.just_released(fmc::Keys::SPACE)
+            || !keyboard.just_released(fmc::Key::Space)
         {
             return;
         }
@@ -158,7 +166,7 @@ impl MovementPlugin {
     }
 
     fn walking_controller(&mut self, keyboard: &fmc::Keyboard) {
-        let camera_transform = fmc::get_camera_transform();
+        let camera_transform = fmc::camera::get_transform();
         let camera_forward = camera_transform.forward();
         let forward = Vec3::new(camera_forward.x, 0., camera_forward.z);
         let sideways = Vec3::new(-camera_forward.z, 0., camera_forward.x);
@@ -168,11 +176,11 @@ impl MovementPlugin {
 
         for key in keyboard.pressed.iter() {
             match key {
-                fmc::Keys::KEY_W => horizontal_acceleration += forward,
-                fmc::Keys::KEY_S => horizontal_acceleration -= forward,
-                fmc::Keys::KEY_A => horizontal_acceleration -= sideways,
-                fmc::Keys::KEY_D => horizontal_acceleration += sideways,
-                fmc::Keys::SPACE => {
+                fmc::Key::W => horizontal_acceleration += forward,
+                fmc::Key::S => horizontal_acceleration -= forward,
+                fmc::Key::A => horizontal_acceleration -= sideways,
+                fmc::Key::D => horizontal_acceleration += sideways,
+                fmc::Key::Space => {
                     if self.properties.is_swimming {
                         vertical_acceleration.y = 30.0
                     } else if self.properties.is_grounded.y && self.properties.last_jump > JUMP_TIME
@@ -181,7 +189,7 @@ impl MovementPlugin {
                         self.properties.velocity.y = JUMP_VELOCITY;
                     }
                 }
-                fmc::Keys::SHIFT => {
+                fmc::Key::ShiftLeft => {
                     if self.properties.is_swimming {
                         vertical_acceleration.y = -30.0
                     } else if self.properties.climbing.is_some() {
@@ -216,7 +224,7 @@ impl MovementPlugin {
     }
 
     fn flight_controller(&mut self, keyboard: &fmc::Keyboard) {
-        let camera_transform = fmc::get_camera_transform();
+        let camera_transform = fmc::camera::get_transform();
         let camera_forward = camera_transform.forward();
         let forward = Vec3::new(camera_forward.x, 0., camera_forward.z);
         let sideways = Vec3::new(-camera_forward.z, 0., camera_forward.x);
@@ -227,14 +235,14 @@ impl MovementPlugin {
 
         for key in keyboard.pressed.iter() {
             match key {
-                fmc::Keys::KEY_W => acceleration += forward,
-                fmc::Keys::KEY_S => acceleration -= forward,
-                fmc::Keys::KEY_A => acceleration -= sideways,
-                fmc::Keys::KEY_D => acceleration += sideways,
-                fmc::Keys::SPACE => {
+                fmc::Key::W => acceleration += forward,
+                fmc::Key::S => acceleration -= forward,
+                fmc::Key::A => acceleration -= sideways,
+                fmc::Key::D => acceleration += sideways,
+                fmc::Key::Space => {
                     self.properties.velocity.y = JUMP_VELOCITY * 2.0;
                 }
-                fmc::Keys::SHIFT => {
+                fmc::Key::ShiftLeft => {
                     self.properties.velocity.y = -JUMP_VELOCITY * 2.0;
                 }
                 _ => (),
@@ -245,7 +253,7 @@ impl MovementPlugin {
             acceleration = acceleration.normalize() * 30.0;
         }
 
-        if keyboard.pressed(fmc::Keys::CONTROL) {
+        if keyboard.pressed(fmc::Key::ControlLeft) {
             acceleration *= 10.0;
         }
 
@@ -253,17 +261,17 @@ impl MovementPlugin {
     }
 
     fn no_collision(&mut self) {
-        let player_transform = fmc::get_player_transform();
+        let camera_transform = fmc::camera::get_transform();
+        let position = camera_transform.translation - EYE_HEIGHT;
         let delta_time = Vec3::splat(self.delta_time);
 
         self.properties.velocity += self.properties.acceleration * delta_time;
-        let new_position = player_transform.translation + self.properties.velocity * delta_time;
+        let new_position = position + self.properties.velocity * delta_time;
 
-        if player_transform.translation != new_position {
-            fmc::set_player_transform(Transform {
-                translation: new_position,
-                rotation: DQuat::IDENTITY,
-                scale: Vec3::ONE,
+        if position != new_position {
+            fmc::camera::set_transform(Transform {
+                translation: new_position + EYE_HEIGHT,
+                ..camera_transform
             });
         }
 
@@ -274,7 +282,8 @@ impl MovementPlugin {
 
     // TODO: This tunnels if you move faster than maybe a few blocks a second
     fn collision(&mut self) {
-        let player_transform = fmc::get_player_transform();
+        let camera_transform = fmc::camera::get_transform();
+        let position = camera_transform.translation - EYE_HEIGHT;
         let delta_time = Vec3::splat(self.delta_time);
 
         self.properties.climbing = None;
@@ -294,15 +303,14 @@ impl MovementPlugin {
         let was_swimming = self.properties.is_swimming;
         self.properties.is_swimming = false;
 
-        let mut new_position = player_transform.translation + self.properties.velocity * delta_time;
+        let mut new_position = position + self.properties.velocity * delta_time;
         let mut move_back = Vec3::ZERO;
         let mut friction = Vec3::ZERO;
         for velocity in [
             Vec3::new(0.0, self.properties.velocity.y, 0.0),
             Vec3::new(self.properties.velocity.x, 0.0, self.properties.velocity.z),
         ] {
-            let pos_after_move = player_transform
-                .with_translation(player_transform.translation + velocity * delta_time);
+            let pos_after_move = Transform::from_translation(position + velocity * delta_time);
 
             let player_aabb =
                 Aabb::from_min_max(Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 1.8, 0.3));
@@ -394,16 +402,24 @@ impl MovementPlugin {
 
         new_position += move_back;
 
-        if player_transform.translation != new_position {
-            fmc::set_player_transform(Transform {
-                translation: new_position,
-                rotation: DQuat::IDENTITY,
-                scale: Vec3::ONE,
+        if (new_position - position)
+            .abs()
+            .cmpgt(Vec3::splat(0.0001))
+            .any()
+        {
+            fmc::camera::set_transform(Transform {
+                translation: new_position + EYE_HEIGHT,
+                ..camera_transform
             });
         }
 
         let mass = 1.0;
         self.properties.velocity *= (-friction / mass * self.delta_time).exp();
+        self.properties.velocity = Vec3::select(
+            self.properties.velocity.abs().cmplt(Vec3::splat(0.01)),
+            Vec3::ZERO,
+            self.properties.velocity,
+        );
 
         // Give a little boost when exiting water so that the bob stays constant.
         if was_swimming && !self.properties.is_swimming {
@@ -424,7 +440,7 @@ impl MovementPlugin {
         let backwards_time = overlap / -velocity;
         let valid_axes = backwards_time.cmplt(delta_time + delta_time / 100.0)
             & backwards_time.cmpgt(Vec3::splat(0.0));
-        let resolution_axis = Vec3::select(valid_axes, backwards_time, Vec3::NAN).max_element();
+        let resolution_axis = Vec3::select(valid_axes, backwards_time, Vec3::MIN).max_element();
 
         if properties.is_grounded.y && overlap.y > 0.0 && overlap.y < 0.51 {
             // This let's the player step up short distances when moving horizontally
@@ -471,19 +487,19 @@ impl MovementPlugin {
             // When velocity is really small there's numerical precision problems. Since a
             // resolution is guaranteed. Move it back by whatever the smallest resolution
             // direction is.
-            let valid_axes = Vec3::select(
-                backwards_time.cmpgt(Vec3::ZERO) & backwards_time.cmplt(delta_time * 2.0),
-                backwards_time,
-                Vec3::NAN,
-            );
-            if valid_axes.x.is_finite() || valid_axes.y.is_finite() || valid_axes.z.is_finite() {
-                let valid_axes = Vec3::select(
-                    valid_axes.cmpeq(Vec3::splat(valid_axes.min_element())),
-                    valid_axes,
-                    Vec3::ZERO,
-                );
-                *move_back += (valid_axes + valid_axes / 100.0) * -velocity;
-            }
+            // let valid_axes = Vec3::select(
+            //     backwards_time.cmpgt(Vec3::ZERO) & backwards_time.cmplt(delta_time * 2.0),
+            //     backwards_time,
+            //     Vec3::NAN,
+            // );
+            // if valid_axes.x.is_finite() || valid_axes.y.is_finite() || valid_axes.z.is_finite() {
+            //     let valid_axes = Vec3::select(
+            //         valid_axes.cmpeq(Vec3::splat(valid_axes.min_element())),
+            //         valid_axes,
+            //         Vec3::ZERO,
+            //     );
+            //     *move_back += (valid_axes + valid_axes / 100.0) * -velocity;
+            // }
         }
     }
 }

@@ -1,6 +1,5 @@
 {
   "path": "death",
-  "exclusive": true,
   "style": {
     "position_type": "Absolute",
     "flex_direction": "Column",

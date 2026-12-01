@@ -1,125 +1,221 @@
 {
     "style": {
-        "margin": {
-            "left": "Auto",
-            "right": "Auto",
-            "top": "Auto",
-            "bottom": "Auto" 
+        "position_type": "Absolute",
+        "width": {
+            "Percent": 100
+        },
+        "height": {
+            "Percent": 100
         }
     },
-    "exclusive": true,
-    "image": "crafting_table.png",
     "content": {
         "Nodes": [
             {
-                "path": "hotbar",
+                "image": "crafting_table.png",
                 "style": {
-                    "position_type": "Absolute",
-                    "left": {
-                        "Px": 10
-                    },
-                    "top": {
-                        "Px": 150
-                    },
-                    "width": {
-                        "Px": 168
-                    },
-                    "height": {
-                        "Px": 16
-                    },
-                    "column_gap": {
-                        "Px": 5
+                    "margin": {
+                        "left": "Auto",
+                        "right": "Auto",
+                        "top": "Auto",
+                        "bottom": "Auto"
                     }
                 },
                 "content": {
-                    "Items": {
-                        "allow_quick_place": true
-                    }
+                    "Nodes": [
+                        {
+                            "path": "hotbar",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 10
+                                },
+                                "top": {
+                                    "Px": 150
+                                },
+                                "width": {
+                                    "Px": 168
+                                },
+                                "height": {
+                                    "Px": 16
+                                },
+                                "column_gap": {
+                                    "Px": 5
+                                }
+                            }
+                        },
+                        {
+                            "path": "inventory",
+                            "style": {
+                                "position_type": "Absolute",
+                                "flex_wrap": "Wrap",
+                                "left": {
+                                    "Px": 10
+                                },
+                                "top": {
+                                    "Px": 84
+                                },
+                                "width": {
+                                    "Px": 168
+                                },
+                                "height": {
+                                    "Px": 16
+                                },
+                                "column_gap": {
+                                    "Px": 5
+                                },
+                                "row_gap": {
+                                    "Px": 4
+                                }
+                            }
+                        },
+                        {
+                            "path": "input",
+                            "style": {
+                                "position_type": "Absolute",
+                                "flex_wrap": "Wrap",
+                                "left": {
+                                    "Px": 32
+                                },
+                                "top": {
+                                    "Px": 14
+                                },
+                                "width": {
+                                    "Px": 54
+                                },
+                                "height": {
+                                    "Px": 54
+                                },
+                                "column_gap": {
+                                    "Px": 5
+                                },
+                                "row_gap": {
+                                    "Px": 4
+                                }
+                            }
+                        },
+                        {
+                            "path": "output",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 136
+                                },
+                                "top": {
+                                    "Px": 34
+                                },
+                                "width": {
+                                    "Px": 16
+                                },
+                                "height": {
+                                    "Px": 16
+                                }
+                            }
+                        }
+                    ]
                 }
             },
             {
-                "path": "inventory",
+                "path": "held",
                 "style": {
                     "position_type": "Absolute",
-                    "flex_wrap": "Wrap",
                     "left": {
-                        "Px": 10
+                        "Px": 0
                     },
                     "top": {
-                        "Px": 84
+                        "Px": 0
                     },
                     "width": {
-                        "Px": 168
-                    },
-                    "height": {
-                        "Px": 16
-                    },
-                    "column_gap": {
-                        "Px": 5
-                    },
-                    "row_gap": {
-                        "Px": 4
-                    }
-                },
-                "content": {
-                    "Items": {
-                        "allow_quick_place": true
-                    }
-                }
-            },
-            {
-                "path": "crafting_table/input",
-                "style": {
-                    "position_type": "Absolute",
-                    "flex_wrap": "Wrap",
-                    "left": {
-                        "Px": 32
-                    },
-                    "top": {
                         "Px": 14
                     },
-                    "width": {
-                        "Px": 54
-                    },
                     "height": {
-                        "Px": 54
+                        "Px": 15.8
                     },
-                    "column_gap": {
-                        "Px": 5
-                    },
-                    "row_gap": {
-                        "Px": 4
-                    }
+                    "flex_direction": "ColumnReverse",
+                    "align_items": "FlexEnd"
                 },
                 "content": {
-                    "Items": {
-                        "allow_quick_place": false
-                    }
-                }
-            },
-            {
-                "path": "crafting_table/output",
-                "style": {
-                    "position_type": "Absolute",
-                    "left": {
-                        "Px": 136
-                    },
-                    "top": {
-                        "Px": 34
-                    },
-                    "width": {
-                        "Px": 16
-                    },
-                    "height": {
-                        "Px": 16
-                    }
-                },
-                "content": {
-                    "Items": {
-                        "allowed_item_types": []
-                    }
+                    "Nodes": [
+                        {
+                            "path": "count",
+                            "style": {
+                                "top": {
+                                    "Px": 1
+                                },
+                                "left": {
+                                    "Px": 2
+                                }
+                            },
+                            "content": {
+                                "Text": {
+                                    "text": "",
+                                    "font_size": 8,
+                                    "font": "font.otf",
+                                    "color": {
+                                        "LinearRgba": {
+                                            "red": 1,
+                                            "green": 1,
+                                            "blue": 1,
+                                            "alpha": 1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ]
                 }
             }
         ]
+    },
+    "templates": {
+        "item_box": {
+            "style": {
+                "width": {
+                    "Px": 14
+                },
+                "height": {
+                    "Px": 15.8
+                },
+                "margin": {
+                    "top": {
+                        "Px": 0.1
+                    },
+                    "bottom": {
+                        "Px": 0.1
+                    }
+                },
+                "flex_direction": "ColumnReverse",
+                "align_items": "FlexEnd"
+            },
+            "content": {
+                "Button": [
+                    {
+                        "path": "count",
+                        "style": {
+                            "top": {
+                                "Px": 1
+                            },
+                            "left": {
+                                "Px": 2
+                            }
+                        },
+                        "content": {
+                            "Text": {
+                                "text": "",
+                                "font_size": 8,
+                                "font": "font.otf",
+                                "color": {
+                                    "LinearRgba": {
+                                        "red": 1,
+                                        "green": 1,
+                                        "blue": 1,
+                                        "alpha": 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            }
+        }
     }
 }

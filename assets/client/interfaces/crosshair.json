@@ -1,0 +1,25 @@
+{
+  "style": {
+    "position_type": "Absolute",
+    "width": {
+      "Px": 3
+    },
+    "height": {
+      "Px": 3
+    },
+    "margin": {
+      "left": "Auto",
+      "right": "Auto",
+      "top": "Auto",
+      "bottom": "Auto"
+    }
+  },
+  "background_color": {
+    "Srgba": {
+      "red": 0.9,
+      "green": 0.9,
+      "blue": 0.9,
+      "alpha": 0.3
+    }
+  }
+}

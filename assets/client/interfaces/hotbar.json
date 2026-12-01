@@ -1,148 +1,194 @@
 {
-  "style": {
-    "justify_content": "Center",
-    "width": {
-      "Percent": 100.0
-    },
-    "height": {
-      "Percent": 100.0
-    }
-  },
-  "content": {
-    "Nodes": [
-      {
-        "style": {
-          "flex_direction": "Column",
-          "align_self": "Start",
-          "justify_content": "End",
-          "width": {
-            "Px": 172
-          },
-          "height": {
+    "style": {
+        "justify_content": "Center",
+        "width": {
             "Percent": 100.0
-          }
         },
-        "content": {
-          "Nodes": [
-            {
-              "path": "health",
-              "image": "healthbar.png",
-              "style": {
-                  "bottom": {
-                      "Px": 1
-                  }
-              },
-              "content": {
-                "Nodes": [
-                  {
-                    "path": "1",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "2",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "3",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "4",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "5",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "6",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "7",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "8",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "9",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "10",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "11",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "12",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "13",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "14",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "15",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "16",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "17",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "18",
-                    "image": "heart_right.png"
-                  },
-                  {
-                    "path": "19",
-                    "image": "heart_left.png"
-                  },
-                  {
-                    "path": "20",
-                    "image": "heart_right.png"
-                  }
-                ]
-              }
-            },
-            {
-              "path": "hotbar",
-              "image": "hotbar.png",
-              "style": {
-                "padding": {
-                  "left": {
-                    "Px": 3
-                  },
-                  "top": {
-                    "Px": 2
-                  }
-                },
-                "column_gap": {
-                  "Px": 5
-                }
-              },
-              "content": {
-                "Items": {
-                  "equipment": true,
-                  "movable_items": false
-                }
-              }
-            }
-          ]
+        "height": {
+            "Percent": 100.0
         }
-      }
-    ]
-  }
+    },
+    "content": {
+        "Nodes": [
+            {
+                "style": {
+                    "flex_direction": "Column",
+                    "align_self": "Start",
+                    "justify_content": "End",
+                    "width": {
+                        "Px": 172
+                    },
+                    "height": {
+                        "Percent": 100.0
+                    }
+                },
+                "content": {
+                    "Nodes": [
+                        {
+                            "path": "health",
+                            "image": "healthbar.png",
+                            "style": {
+                                "bottom": {
+                                    "Px": 1
+                                }
+                            },
+                            "content": {
+                                "Nodes": [
+                                    {
+                                        "path": "1",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "2",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "3",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "4",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "5",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "6",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "7",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "8",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "9",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "10",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "11",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "12",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "13",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "14",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "15",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "16",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "17",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "18",
+                                        "image": "heart_right.png"
+                                    },
+                                    {
+                                        "path": "19",
+                                        "image": "heart_left.png"
+                                    },
+                                    {
+                                        "path": "20",
+                                        "image": "heart_right.png"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "path": "hotbar",
+                            "image": "hotbar.png",
+                            "style": {
+                                "padding": {
+                                    "left": {
+                                        "Px": 3
+                                    },
+                                    "top": {
+                                        "Px": 2
+                                    }
+                                },
+                                "column_gap": {
+                                    "Px": 5
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "templates": {
+        "item_box": {
+            "style": {
+                "width": {
+                    "Px": 14
+                },
+                "height": {
+                    "Px": 15.8
+                },
+                "margin": {
+                    "top": {
+                        "Px": 0.1
+                    },
+                    "bottom": {
+                        "Px": 0.1
+                    }
+                },
+                "flex_direction": "ColumnReverse",
+                "align_items": "FlexEnd"
+            },
+            "content": {
+                "Button": [
+                    {
+                        "path": "count",
+                        "style": {
+                            "top": {
+                                "Px": 1
+                            },
+                            "left": {
+                                "Px": 2
+                            }
+                        },
+                        "content": {
+                            "Text": {
+                                "text": "",
+                                "font_size": 8,
+                                "font": "font.otf",
+                                "color": {
+                                    "LinearRgba": {
+                                        "red": 1,
+                                        "green": 1,
+                                        "blue": 1,
+                                        "alpha": 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    }
 }

@@ -6,7 +6,7 @@ use fmc::{
     physics::{Collider, shapes::Aabb},
     players::Player,
     prelude::*,
-    protocol::messages,
+    protocol::plugins::PluginPacket,
     visibility::EntityMap,
     world::{
         ChangedBlockEvent, ChunkLoadEvent, ChunkSubscriptions, WorldMap,
@@ -38,6 +38,10 @@ pub enum MovementPluginPacket<'a> {
     Models(&'a HashMap<ModelId, CollisionConfig>),
     /// Changes the game mode
     GameMode(u32),
+}
+
+impl PluginPacket for MovementPluginPacket<'_> {
+    const PLUGIN: &'static str = "movement";
 }
 
 #[derive(Serialize)]
@@ -132,13 +136,10 @@ fn send_setup(net: Res<Server>, blocks: Res<Blocks>, new_players: Query<Entity, 
 
         net.send_one(
             player_entity,
-            messages::PluginData {
-                plugin: "movement".to_owned(),
-                data: bincode::serialize(&MovementPluginPacket::Setup {
-                    blocks: block_collision_configs,
-                })
-                .unwrap(),
-            },
+            MovementPluginPacket::Setup {
+                blocks: block_collision_configs,
+            }
+            .to_message(),
         );
     }
 }
@@ -197,10 +198,7 @@ fn send_block_models(
 
         net.send_one(
             player_entity,
-            messages::PluginData {
-                plugin: "movement".to_owned(),
-                data: bincode::serialize(&MovementPluginPacket::Models(&nearby_models)).unwrap(),
-            },
+            MovementPluginPacket::Models(&nearby_models).to_message(),
         )
     }
 
@@ -227,11 +225,7 @@ fn send_block_models(
                 gather_models(*player_chunk_position, &mut nearby_models);
                 net.send_one(
                     *player_entity,
-                    messages::PluginData {
-                        plugin: "movement".to_owned(),
-                        data: bincode::serialize(&MovementPluginPacket::Models(&nearby_models))
-                            .unwrap(),
-                    },
+                    MovementPluginPacket::Models(&nearby_models).to_message(),
                 )
             }
         }
@@ -252,11 +246,7 @@ fn send_block_models(
                 gather_models(*player_chunk_position, &mut nearby_models);
                 net.send_one(
                     *player_entity,
-                    messages::PluginData {
-                        plugin: "movement".to_owned(),
-                        data: bincode::serialize(&MovementPluginPacket::Models(&nearby_models))
-                            .unwrap(),
-                    },
+                    MovementPluginPacket::Models(&nearby_models).to_message(),
                 )
             }
         }

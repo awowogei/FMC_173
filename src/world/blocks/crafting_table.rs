@@ -1,112 +1,115 @@
-use std::collections::{HashMap, HashSet};
-
 use fmc::{
-    blocks::{BlockData, BlockSpawnFunctions},
+    blocks::{BlockData, BlockPosition, BlockSpawnFunctions},
     ecs::system::EntityCommands,
-    interfaces::{HeldInterfaceStack, InterfaceEvents, InterfaceSystems, RegisterInterfaceNode},
     items::ItemStack,
     networking::Server,
-    players::Player,
+    plugins::PluginMessage,
     prelude::*,
-    protocol::messages,
+    protocol::plugins::PluginPacket,
+    world::BlockUpdate,
 };
 use serde::{Deserialize, Serialize};
 
 use super::Blocks;
 use crate::{
-    items::{
-        Items,
-        crafting::{CraftingGrid, Recipes},
+    interfaces::{
+        Allowed, Interface, InterfaceCursor, InterfaceItemInteraction, InterfaceViewers,
+        InterfaceVisibility, ItemInterface,
     },
+    items::crafting::{CraftingGrid, CraftingOutput, RecipeCollection, Recipes},
     players::HandInteractions,
 };
 
 pub struct CraftingTablePlugin;
 impl Plugin for CraftingTablePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(CraftingTableRegistry::default())
+        app.add_plugin_message::<CraftingTableUpdate>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
                 (
                     handle_block_hits,
-                    handle_interface_events.in_set(InterfaceSystems::HandleEvents),
-                    handle_despawn,
+                    handle_crafting_table_updates,
+                    save_crafting_tables,
                 ),
             );
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CraftingTableSlot {
+    Input(u8),
+    Output,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub enum CraftingTableUpdate {
+    Action(InterfaceItemInteraction<CraftingTableSlot>),
+    ItemStacks {
+        stacks: Vec<(CraftingTableSlot, ItemStack)>,
+        output: Option<CraftingOutput>,
+    },
+}
+
+impl PluginPacket for CraftingTableUpdate {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("crafting_table");
+}
+
 #[derive(Component, Deref, DerefMut, Serialize, Deserialize)]
 struct CraftingTable(CraftingGrid);
 
+impl ItemInterface for CraftingTable {
+    type Slot = CraftingTableSlot;
+
+    fn slot(&mut self, slot: CraftingTableSlot) -> Option<(&mut ItemStack, Allowed)> {
+        match slot {
+            CraftingTableSlot::Input(index) => {
+                Some((self.get_mut(index as usize)?, Allowed::Everything))
+            }
+            CraftingTableSlot::Output => None,
+        }
+    }
+}
+
 impl CraftingTable {
-    fn build_input_interface(&self, interface_update: &mut messages::InterfaceItemBoxUpdate) {
-        for (i, item_stack) in self.iter().enumerate() {
-            if let Some(item) = item_stack.item() {
-                interface_update.add_itembox(
-                    "crafting_table/input",
-                    i as u32,
-                    item.id,
-                    item_stack.size(),
-                    None,
-                    None,
-                );
-            } else {
-                interface_update.add_empty_itembox("crafting_table/input", i as u32);
-            }
+    fn item_stacks(&self, recipes: &RecipeCollection) -> CraftingTableUpdate {
+        CraftingTableUpdate::ItemStacks {
+            stacks: self
+                .iter()
+                .enumerate()
+                .map(|(index, stack)| (CraftingTableSlot::Input(index as u8), stack.clone()))
+                .collect(),
+            output: recipes.get_output(self),
         }
     }
 
-    fn build_output_interface(
-        &self,
-        recipes: &Recipes,
-        interface_update: &mut messages::InterfaceItemBoxUpdate,
+    fn take_output(
+        &mut self,
+        recipes: &RecipeCollection,
+        cursor: &mut InterfaceCursor,
+        count: u32,
     ) {
-        if let Some(output) = recipes.get("crafting").get_output(self) {
-            interface_update.add_itembox(
-                "crafting_table/output",
-                0,
-                output.item().id,
-                output.per_craft(),
-                None,
-                None,
-            );
-        } else {
-            interface_update.add_empty_itembox("crafting_table/output", 0);
-        }
-    }
-}
+        let Some(output) = recipes.get_output(self) else {
+            return;
+        };
 
-#[derive(Resource, Default)]
-struct CraftingTableRegistry {
-    table_to_players: HashMap<Entity, HashSet<Entity>>,
-    player_to_table: HashMap<Entity, Entity>,
-}
+        let item = output.item();
+        let space = match cursor.item() {
+            None => ItemStack::new(item.id, 1).capacity(),
+            Some(held) if held == item => cursor.remaining_capacity(),
+            Some(_) => return,
+        };
 
-impl CraftingTableRegistry {
-    fn remove_table(&mut self, crafting_table_entity: Entity) {
-        if let Some(player_entities) = self.table_to_players.remove(&crafting_table_entity) {
-            for entity in player_entities {
-                self.player_to_table.remove(&entity);
-            }
-        }
-    }
-
-    fn set_active_table(&mut self, player_entity: Entity, crafting_table_entity: Entity) {
-        if let Some(old_table_entity) = self.player_to_table.remove(&player_entity) {
-            self.table_to_players
-                .get_mut(&old_table_entity)
-                .unwrap()
-                .remove(&player_entity);
+        let per_craft = output.per_craft();
+        let crafts = count.min(output.max_craft()).min(space) / per_craft;
+        if crafts == 0 {
+            return;
         }
 
-        self.table_to_players
-            .entry(crafting_table_entity)
-            .or_default()
-            .insert(player_entity);
-        self.player_to_table
-            .insert(player_entity, crafting_table_entity);
+        if let Some(mut crafted) = recipes.craft(self, crafts) {
+            crafted.put(cursor, u32::MAX);
+        }
     }
 }
 
@@ -122,142 +125,94 @@ fn spawn_function(commands: &mut EntityCommands, block_data: Option<&BlockData>)
         commands.insert(CraftingTable(CraftingGrid::with_size(9)));
     }
 
-    commands.insert(HandInteractions::default());
+    commands.insert((
+        HandInteractions::default(),
+        Interface::new("crafting_table"),
+    ));
 }
 
-fn handle_interface_events(
+fn handle_crafting_table_updates(
     net: Res<Server>,
-    registry: Res<CraftingTableRegistry>,
+    viewers: InterfaceViewers,
     recipes: Res<Recipes>,
-    mut player_query: Query<&mut HeldInterfaceStack, With<Player>>,
-    mut input_events: Query<
-        (Entity, &mut CraftingTable, &mut InterfaceEvents),
-        Changed<InterfaceEvents>,
-    >,
+    mut messages: MessageReader<PluginMessage<CraftingTableUpdate>>,
+    mut cursor_query: Query<&mut InterfaceCursor>,
+    mut table_query: Query<&mut CraftingTable>,
 ) {
-    for (crafting_table_entity, mut crafting_table, mut events) in input_events.iter_mut() {
-        for event in events.read() {
-            let mut held_item = player_query.get_mut(event.player_entity).unwrap();
+    let recipes = recipes.get("crafting");
 
-            let mut interface_update = messages::InterfaceItemBoxUpdate::default();
+    for message in messages.read() {
+        let CraftingTableUpdate::Action(action) = message.message else {
+            net.disconnect(message.player_entity);
+            continue;
+        };
 
-            if let messages::InterfaceInteraction::TakeItem {
-                interface_path,
-                index,
-                quantity,
-            } = &*event
-            {
-                if interface_path.ends_with("input") {
-                    let Some(item_stack) = crafting_table.get_mut(*index as usize) else {
-                        continue;
-                    };
-                    held_item.take(item_stack, *quantity);
+        let Some(table_entity) = viewers.get_player_target(message.player_entity, "crafting_table")
+        else {
+            continue;
+        };
 
-                    crafting_table.build_output_interface(&recipes, &mut interface_update);
-                } else if interface_path.ends_with("output") {
-                    let Some(output) = recipes.get("crafting").get_output(&crafting_table) else {
-                        continue;
-                    };
+        let Ok(mut crafting_table) = table_query.get_mut(table_entity) else {
+            continue;
+        };
 
-                    if held_item.is_empty() || held_item.item() == Some(output.item()) {
-                        let amount = if held_item.is_empty() {
-                            *quantity
-                        } else {
-                            std::cmp::min(held_item.remaining_capacity(), *quantity)
-                        };
+        let Ok(mut cursor) = cursor_query.get_mut(message.player_entity) else {
+            continue;
+        };
 
-                        if let Some(mut item_stack) =
-                            recipes.get("crafting").craft(&mut crafting_table, amount)
-                        {
-                            held_item.take(&mut item_stack, u32::MAX);
-                        } else {
-                            continue;
-                        }
-
-                        crafting_table.build_input_interface(&mut interface_update);
-                        crafting_table.build_output_interface(&recipes, &mut interface_update);
-                    }
-                }
-            } else if let messages::InterfaceInteraction::PlaceItem {
-                interface_path,
-                index,
-                quantity,
-            } = &*event
-            {
-                if !interface_path.ends_with("input") {
-                    continue;
-                }
-
-                let Some(item_stack) = crafting_table.get_mut(*index as usize) else {
-                    continue;
-                };
-                held_item.place(item_stack, *quantity);
-
-                crafting_table.build_output_interface(&recipes, &mut interface_update);
-            }
-
-            if !interface_update.updates.is_empty() {
-                net.send_many(
-                    &registry.table_to_players[&crafting_table_entity],
-                    interface_update,
-                );
-            }
+        match action {
+            InterfaceItemInteraction::Take {
+                slot: CraftingTableSlot::Output,
+                count,
+            } => crafting_table.take_output(recipes, &mut cursor, count),
+            action => crafting_table.apply(action, &mut cursor),
         }
+
+        net.send_many(
+            viewers.get(table_entity),
+            crafting_table.item_stacks(recipes).to_message(),
+        );
     }
 }
 
 fn handle_block_hits(
     net: Res<Server>,
-    mut registry: ResMut<CraftingTableRegistry>,
     recipes: Res<Recipes>,
+    mut viewers: InterfaceViewers,
     mut block_hits: Query<
         (Entity, &CraftingTable, &mut HandInteractions),
         Changed<HandInteractions>,
     >,
-    mut registration_events: MessageWriter<RegisterInterfaceNode>,
 ) {
-    for (crafting_table_entity, crafting_table, mut block_hits) in block_hits.iter_mut() {
+    let recipes = recipes.get("crafting");
+
+    for (table_entity, crafting_table, mut block_hits) in block_hits.iter_mut() {
         for player_entity in block_hits.read() {
-            registry.set_active_table(player_entity, crafting_table_entity);
-
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("crafting_table/input"),
-                node_entity: crafting_table_entity,
-            });
-            registration_events.write(RegisterInterfaceNode {
-                player_entity,
-                node_path: String::from("crafting_table/output"),
-                node_entity: crafting_table_entity,
-            });
-
-            let mut itembox_update = messages::InterfaceItemBoxUpdate::default();
-            crafting_table.build_input_interface(&mut itembox_update);
-            crafting_table.build_output_interface(&recipes, &mut itembox_update);
-            net.send_one(player_entity, itembox_update);
+            viewers.register(player_entity, table_entity);
 
             net.send_one(
                 player_entity,
-                messages::InterfaceVisibilityUpdate {
-                    interface_path: "crafting_table".to_owned(),
-                    visible: true,
-                },
+                crafting_table.item_stacks(recipes).to_message(),
+            );
+            net.send_one(
+                player_entity,
+                InterfaceVisibility::Open("crafting_table".to_owned()).to_message(),
             );
         }
     }
 }
 
-fn save_state(mut table_query: Query<(&CraftingTable, &mut BlockData), Changed<CraftingTable>>) {
-    for (crafting_table, mut block_data) in table_query.iter_mut() {
-        *block_data = bincode::serialize(crafting_table).map(BlockData).unwrap();
-    }
-}
-
-fn handle_despawn(
-    mut registry: ResMut<CraftingTableRegistry>,
-    mut despawned_tables: RemovedComponents<CraftingTable>,
+fn save_crafting_tables(
+    tables: Query<(&BlockPosition, Ref<CraftingTable>), Changed<CraftingTable>>,
+    mut block_update_writer: MessageWriter<BlockUpdate>,
 ) {
-    for crafting_table_entity in despawned_tables.read() {
-        registry.remove_table(crafting_table_entity)
+    for (block_position, crafting_table) in tables.iter() {
+        if crafting_table.is_added() {
+            continue;
+        }
+        block_update_writer.write(BlockUpdate::Data {
+            position: *block_position,
+            block_data: Some(bincode::serialize(&*crafting_table).map(BlockData).unwrap()),
+        });
     }
 }
