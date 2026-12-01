@@ -132,7 +132,9 @@ fn arrows(
 
         for chunk_position in ChunkPosition::from(transform.translation).neighbourhood() {
             for (model_entity, model_transform, collider, is_player, is_mob) in
-                model_query.iter_many(entity_map.iter_entities(&chunk_position))
+                model_query
+                    .iter_many(entity_map.iter_entities(&chunk_position))
+                    .matched()
             {
                 let Some((distance, _)) =
                     collider.ray_intersection(model_transform, &transform, false)

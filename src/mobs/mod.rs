@@ -137,7 +137,7 @@ fn sync_mob_caps(
         }
 
         let mut max = MobCap::default();
-        for player_cap in mob_caps.iter_many(subscribers) {
+        for player_cap in mob_caps.iter_many(subscribers).matched() {
             max.friendly = player_cap.friendly.max(max.friendly);
             max.hostile = player_cap.hostile.max(max.hostile);
         }

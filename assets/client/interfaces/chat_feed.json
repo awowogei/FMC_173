@@ -12,15 +12,11 @@
       "Percent": 50
     },
     "aspect_ratio": 2,
-    "margin": {
-      "left": {
-        "Percent": 1
-      },
-      "bottom": {
-        "Percent": 10
-      },
-      "top": "Auto",
-      "right": "Auto"
+    "left": {
+      "Percent": 1
+    },
+    "bottom": {
+      "Percent": 10
     }
   },
   "templates": {

@@ -25,15 +25,11 @@
               "Percent": 50
           },
           "aspect_ratio": 2,
-          "margin": {
-              "left": {
-                  "Percent": 1
-              },
-              "bottom": {
-                  "Percent": 10
-              },
-              "top": "Auto",
-              "right": "Auto"
+          "left": {
+              "Percent": 1
+          },
+          "bottom": {
+              "Percent": 10
           }
         }
       },
@@ -46,15 +42,11 @@
             "Percent": 98
           },
           "aspect_ratio": 40,
-          "margin": {
-              "left": {
-                  "Percent": 1
-              },
-              "bottom": {
-                  "Percent": 2
-              },
-              "top": "Auto",
-              "right": "Auto" 
+          "left": {
+              "Percent": 1
+          },
+          "bottom": {
+              "Percent": 2
           },
           "padding": {
               "left": {

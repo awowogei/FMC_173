@@ -93,7 +93,7 @@ impl InterfaceViewers<'_, '_> {
 }
 
 fn on_remove_interface(
-    remove: On<Remove, Interface>,
+    remove: On<Remove<Interface>>,
     net: Res<Server>,
     interfaces: Query<&Interface>,
     mut targets: Query<&mut InterfaceTargets>,
@@ -119,7 +119,7 @@ fn on_remove_interface(
 }
 
 fn on_remove_interface_targets(
-    remove: On<Remove, InterfaceTargets>,
+    remove: On<Remove<InterfaceTargets>>,
     targets: Query<&InterfaceTargets>,
     mut interfaces: Query<&mut Interface>,
 ) {
@@ -282,7 +282,7 @@ impl PluginPacket for InterfaceVisibility {
     const TAG: Option<&'static str> = Some("visibility");
 }
 
-fn setup(add: On<Add, Player>, mut commands: Commands) {
+fn setup(add: On<Add<Player>>, mut commands: Commands) {
     commands
         .entity(add.entity)
         .insert((InterfaceCursor::default(), InterfaceTargets::default()));

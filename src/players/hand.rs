@@ -838,6 +838,7 @@ fn handle_right_clicks(
 
                         let obstructed = model_query
                             .iter_many(entity_map.iter_entities(&chunk_position))
+                            .matched()
                             .any(|(model_collider, global_transform)| {
                                 model_collider
                                     .intersection(
