@@ -83,7 +83,7 @@ pub enum InventorySlot {
 #[derive(Serialize, Deserialize, Debug)]
 pub enum InventoryUpdate {
     Action(InterfaceItemInteraction<InventorySlot>),
-    Equip(u8),
+    Equip(usize),
     ItemStacks(Vec<(InventorySlot, ItemStack)>),
     CraftingOutput(Option<CraftingOutput>),
 }
@@ -213,7 +213,7 @@ fn handle_inventory(
 
     for (player_entity, inventory, equipment, crafting, _) in players.iter_mut() {
         if inventory.is_added() {
-            let equip = InventoryUpdate::Equip(inventory.equipped() as u8);
+            let equip = InventoryUpdate::Equip(inventory.equipped());
             net.send_one(player_entity, equip.to_message());
         }
 
@@ -240,7 +240,7 @@ fn handle_inventory(
 
         match message.message {
             InventoryUpdate::Equip(index) => {
-                if !inventory.equip(index as usize) {
+                if !inventory.equip(index) {
                     net.disconnect(player_entity);
                 }
             }

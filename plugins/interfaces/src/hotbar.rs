@@ -1,4 +1,4 @@
-use fmc_client_api::{self as fmc, Key, ui};
+use fmc_client_api::{self as fmc, Key, prelude::*, ui};
 
 use crate::{
     State,
@@ -20,11 +20,12 @@ const KEYS: [Key; 9] = [
 #[derive(Default)]
 pub struct HotbarInterface {
     nodes: Option<Vec<ItemBox>>,
+    equip: Option<u64>,
 }
 
 impl HotbarInterface {
     fn spawn() -> Option<Vec<ItemBox>> {
-        let container = ui::get("hotbar/hotbar")?;
+        let container = ui::get("hotbar/items")?;
         (0..9)
             .map(|_| Some(ItemBox::new(ui::spawn(container, "item_box")?)))
             .collect()
@@ -40,12 +41,42 @@ impl Interface for HotbarInterface {
         if self.nodes.is_none() {
             self.nodes = Self::spawn();
         }
-        let Some(nodes) = &mut self.nodes else {
-            return;
-        };
+        if self.equip.is_none() {
+            self.equip = ui::get("hotbar/items/equipped");
+        }
 
-        for (node, stack) in nodes.iter_mut().zip(&state.inventory.hotbar) {
-            node.render(stack.displayed());
+        if let Some(nodes) = &mut self.nodes {
+            for (index, (node, stack)) in nodes
+                .iter_mut()
+                .zip(&state.inventory.hotbar)
+                .enumerate()
+            {
+                node.render(stack.displayed());
+                let y = if index == state.inventory.equipped() {
+                    -0.5
+                } else {
+                    0.0
+                };
+                ui::set_transform(
+                    node.node,
+                    ui::NodeTransform {
+                        translation: Vec2::new(0.0, y),
+                        scale: Vec2::ONE,
+                        rotation: 0.0,
+                    },
+                );
+            }
+        }
+
+        if let Some(equip) = self.equip {
+            ui::set_transform(
+                equip,
+                ui::NodeTransform {
+                    translation: Vec2::new(19.0 * state.inventory.equipped() as f32, 0.0),
+                    scale: Vec2::ONE,
+                    rotation: 0.0,
+                },
+            );
         }
     }
 
@@ -53,8 +84,15 @@ impl Interface for HotbarInterface {
         let keyboard = fmc::get_keyboard();
         for (index, key) in KEYS.into_iter().enumerate() {
             if keyboard.just_pressed(key) {
-                state.inventory.equip(index as u8);
+                state.inventory.equip(index);
             }
+        }
+
+        let scroll = fmc::get_mouse().scroll.y;
+        if scroll != 0.0 {
+            let step = if scroll > 0.0 { -1 } else { 1 };
+            let index = (state.inventory.equipped() as i32 + step).rem_euclid(9);
+            state.inventory.equip(index as usize);
         }
     }
 }

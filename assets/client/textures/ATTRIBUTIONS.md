@@ -15,3 +15,8 @@ LICENSED UNDER [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.
 [Better Flame Particles](https://www.curseforge.com/minecraft/texture-packs/better-flame-particles) by [tschipcraft](https://www.curseforge.com/members/tschipcraft)
 LICENSED UNDER [MIT](https://github.com/Tschipcraft/better_flame_particles/blob/cddf3892a0726cb96a924c4edd5050cbb2c7580b/LICENSE)
 * Flame particle texture
+
+[Reimagined GUI (Dark)](https://modrinth.com/resourcepack/reimaginedguidark) by [amongstreality](https://modrinth.com/user/amongstreality)
+Custom License
+* Interface item container
+* hotbar

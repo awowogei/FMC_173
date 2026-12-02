@@ -29,7 +29,7 @@
                             "image": "healthbar.png",
                             "style": {
                                 "bottom": {
-                                    "Px": 1
+                                    "Px": 2
                                 }
                             },
                             "content": {
@@ -118,7 +118,7 @@
                             }
                         },
                         {
-                            "path": "hotbar",
+                            "path": "items",
                             "image": "hotbar.png",
                             "style": {
                                 "padding": {
@@ -132,6 +132,23 @@
                                 "column_gap": {
                                     "Px": 5
                                 }
+                            },
+                            "content": {
+                                "Nodes": [
+                                    {
+                                        "path": "equipped",
+                                        "image": "hotbar_equip.png",
+                                        "style": {
+                                            "position_type": "Absolute",
+                                            "left": {
+                                                "Px": -1
+                                            },
+                                            "top": {
+                                                "Px": -1
+                                            }
+                                        }
+                                    }
+                                ]
                             }
                         }
                     ]
@@ -168,7 +185,7 @@
                                 "Px": 1
                             },
                             "left": {
-                                "Px": 2
+                                "Px": 1
                             }
                         },
                         "content": {

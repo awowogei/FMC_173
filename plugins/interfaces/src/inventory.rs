@@ -23,7 +23,7 @@ pub enum InventorySlot {
 #[derive(Serialize, Deserialize, Debug)]
 pub enum InventoryUpdate {
     Action(InterfaceItemInteraction<InventorySlot>),
-    Equip(u8),
+    Equip(usize),
     ItemStacks(Vec<(InventorySlot, ItemStack)>),
     CraftingOutput(Option<CraftingOutput>),
 }
@@ -109,7 +109,7 @@ pub struct Inventory {
     boots: ItemStack,
     crafting: [ItemStack; 4],
     crafting_output: CraftingOutput,
-    equipped: u8,
+    equipped: usize,
 }
 
 impl Index<InventorySlot> for Inventory {
@@ -160,7 +160,7 @@ impl Inventory {
         }
     }
 
-    pub fn equip(&mut self, index: u8) {
+    pub fn equip(&mut self, index: usize) {
         if index == self.equipped {
             return;
         }
@@ -168,8 +168,8 @@ impl Inventory {
         fmc::send_server_data(InventoryUpdate::Equip(index).to_message());
     }
 
-    pub fn equipped(&self) -> &ItemStack {
-        &self.hotbar[self.equipped as usize]
+    pub fn equipped(&self) -> usize {
+        self.equipped
     }
 
     pub fn click(

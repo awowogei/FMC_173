@@ -12,9 +12,7 @@ pub struct Hand {
 impl Hand {
     pub fn update(&mut self, state: &State, active: bool) {
         if state.inventory.changed() {
-            self.target = state
-                .inventory
-                .equipped()
+            self.target = state.inventory.hotbar[state.inventory.equipped()]
                 .item()
                 .and_then(|item| item.config())
                 .map(|config| config.model);
