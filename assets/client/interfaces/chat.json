@@ -29,7 +29,7 @@
               "Percent": 1
           },
           "bottom": {
-              "Percent": 10
+              "Px": 36
           }
         }
       },

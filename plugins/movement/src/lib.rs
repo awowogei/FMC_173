@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use fmc_client_api::{
     self as fmc,
-    math::{BVec3, DVec3, Mat3},
+    math::{BVec3, DVec3, Mat3, Vec3Swizzles},
     prelude::*,
 };
 use serde::Deserialize;
@@ -19,7 +19,7 @@ const GRAVITY: Vec3 = Vec3::new(0.0, -32.0, 0.0);
 // This is needed so that whenever you land early you can't just instantly jump again.
 // v_t = v_0 * at => (v_t - v_0) / a = t
 const JUMP_TIME: f32 = JUMP_VELOCITY * 1.7 / -GRAVITY.y;
-const EYE_HEIGHT: Vec3 = Vec3::new(0.0, 1.65, 0.0);
+const FIGHT_DRAG: Vec3 = Vec3::new(4.0, 10.0, 4.0);
 
 type ModelId = u32;
 
@@ -31,6 +31,11 @@ struct MovementPlugin {
     // Because of custom models we have to have unique collision configs for each model.
     models: HashMap<ModelId, CollisionConfig>,
     block_configs: Vec<CollisionConfig>,
+    // state
+    camera_offset: Vec3,
+    bob_distance: f32,
+    bob_amplitude: f32,
+    velocity_offset: f32,
     initialized: bool,
 }
 
@@ -88,6 +93,7 @@ impl fmc::Plugin for MovementPlugin {
                 self.collision();
             }
         }
+        self.animate_view();
     }
 
     fn handle_server_data(&mut self, data: PluginData) {
@@ -95,6 +101,7 @@ impl fmc::Plugin for MovementPlugin {
         enum Packet {
             Setup {
                 blocks: Vec<CollisionConfig>,
+                camera_offset: Vec3,
             },
             /// Changes the player's velocity
             Velocity(Vec3),
@@ -114,8 +121,16 @@ impl fmc::Plugin for MovementPlugin {
         };
 
         match packet {
-            Packet::Setup { blocks } => {
+            Packet::Setup {
+                blocks,
+                camera_offset,
+            } => {
                 self.block_configs = blocks;
+                self.camera_offset = camera_offset;
+                fmc::camera::set_transform(Transform {
+                    translation: camera_offset,
+                    ..fmc::camera::get_transform()
+                });
                 self.initialized = true;
             }
             Packet::Velocity(velocity) => self.properties.velocity += velocity,
@@ -151,6 +166,83 @@ impl fmc::Plugin for MovementPlugin {
 }
 
 impl MovementPlugin {
+    fn animate_view(&mut self) {
+        let camera_transform = fmc::camera::get_transform();
+
+        let (camera_bob, hand_bob) = self.bob(&camera_transform);
+        let (camera_velocity, hand_velocity) = self.velocity_offset();
+
+        fmc::camera::set_transform(Transform {
+            translation: self.camera_offset + camera_bob + camera_velocity,
+            ..camera_transform
+        });
+
+        fmc::camera::set_model_transform(Transform::from_translation(hand_bob + hand_velocity));
+    }
+
+    fn bob(&mut self, camera_transform: &Transform) -> (Vec3, Vec3) {
+        const STEP_LENGTH: f32 = 1.7;
+        const FULL_SPEED: f32 = 4.0;
+        const RESPONSIVENESS: f32 = 6.0;
+        const CAMERA_SWAY: f32 = 0.04;
+        const CAMERA_DIP: f32 = 0.06;
+        const HAND_SWAY: f32 = 0.012;
+        const HAND_DIP: f32 = 0.009;
+
+        let horizontal_speed = self.properties.velocity.xz().length();
+
+        let walking = self.properties.is_grounded.y
+            && !self.properties.is_flying
+            && !self.properties.is_swimming
+            && self.properties.climbing.is_none()
+            && self.properties.game_mode != GameMode::Spectator;
+
+        let target_amplitude = if walking {
+            self.bob_distance += horizontal_speed * self.delta_time;
+            (horizontal_speed / FULL_SPEED).min(1.0)
+        } else {
+            0.0
+        };
+
+        let blend = 1.0 - (-RESPONSIVENESS * self.delta_time).exp();
+        self.bob_amplitude += (target_amplitude - self.bob_amplitude) * blend;
+
+        let camera_forward = camera_transform.forward();
+        let right = Vec3::new(-camera_forward.z, 0.0, camera_forward.x).normalize_or_zero();
+
+        let phase = self.bob_distance * std::f32::consts::PI / STEP_LENGTH;
+        let sway = phase.sin();
+        let camera_dip = -phase.cos().abs();
+        // Rounded peak instead of sharp like the camera's. The hand turns
+        // around smoothly on each step where the camera snaps to mark the footstep.
+        let hand_dip = sway.abs() - 1.0;
+
+        (
+            (right * sway * CAMERA_SWAY + Vec3::Y * camera_dip * CAMERA_DIP) * self.bob_amplitude,
+            (Vec3::X * sway * HAND_SWAY + Vec3::Y * hand_dip * HAND_DIP) * self.bob_amplitude,
+        )
+    }
+
+    fn velocity_offset(&mut self) -> (Vec3, Vec3) {
+        const MAX_SPEED: f32 = 80.0;
+        const RESPONSIVENESS: f32 = 30.0;
+        const CAMERA_OFFSET: f32 = 0.5;
+        const HAND_OFFSET: f32 = 0.027;
+
+        let vertical_speed = self.properties.velocity.y;
+        let t = (vertical_speed.abs() / MAX_SPEED).min(1.0);
+        let eased = 1.0 - (1.0 - t) * (1.0 - t);
+        let target = eased * vertical_speed.signum();
+
+        let blend = 1.0 - (-RESPONSIVENESS * self.delta_time).exp();
+        self.velocity_offset += (target - self.velocity_offset) * blend;
+
+        (
+            Vec3::Y * self.velocity_offset * CAMERA_OFFSET,
+            Vec3::Y * -self.velocity_offset * HAND_OFFSET,
+        )
+    }
+
     fn toggle_flight(&mut self, keyboard: &fmc::Keyboard) {
         if self.properties.game_mode != GameMode::Creative
             || !keyboard.just_released(fmc::Key::Space)
@@ -229,61 +321,49 @@ impl MovementPlugin {
         let forward = Vec3::new(camera_forward.x, 0., camera_forward.z);
         let sideways = Vec3::new(-camera_forward.z, 0., camera_forward.x);
 
-        self.properties.velocity.y = 0.0;
-
-        let mut acceleration = Vec3::ZERO;
+        let mut horizontal = Vec3::ZERO;
+        let mut vertical = 0.0;
 
         for key in keyboard.pressed.iter() {
             match key {
-                fmc::Key::W => acceleration += forward,
-                fmc::Key::S => acceleration -= forward,
-                fmc::Key::A => acceleration -= sideways,
-                fmc::Key::D => acceleration += sideways,
-                fmc::Key::Space => {
-                    self.properties.velocity.y = JUMP_VELOCITY * 2.0;
-                }
-                fmc::Key::ShiftLeft => {
-                    self.properties.velocity.y = -JUMP_VELOCITY * 2.0;
-                }
+                fmc::Key::W => horizontal += forward,
+                fmc::Key::S => horizontal -= forward,
+                fmc::Key::A => horizontal -= sideways,
+                fmc::Key::D => horizontal += sideways,
+                fmc::Key::Space => vertical += 75.0,
+                fmc::Key::ShiftLeft => vertical -= 75.0,
                 _ => (),
             }
         }
 
-        if acceleration != Vec3::ZERO {
-            acceleration = acceleration.normalize() * 30.0;
-        }
+        let mut acceleration = horizontal.normalize_or_zero() * 44.0;
+        acceleration.y = vertical;
 
         if keyboard.pressed(fmc::Key::ControlLeft) {
-            acceleration *= 10.0;
+            acceleration *= 2.0;
         }
 
         self.properties.acceleration = acceleration;
     }
 
     fn no_collision(&mut self) {
-        let camera_transform = fmc::camera::get_transform();
-        let position = camera_transform.translation - EYE_HEIGHT;
+        let position = fmc::get_player_position();
         let delta_time = Vec3::splat(self.delta_time);
 
         self.properties.velocity += self.properties.acceleration * delta_time;
         let new_position = position + self.properties.velocity * delta_time;
 
         if position != new_position {
-            fmc::camera::set_transform(Transform {
-                translation: new_position + EYE_HEIGHT,
-                ..camera_transform
-            });
+            fmc::set_player_position(new_position);
         }
 
-        let friction = 2.5;
         let mass = 1.0;
-        self.properties.velocity *= (-friction / mass * self.delta_time).exp();
+        self.properties.velocity *= (-FIGHT_DRAG / mass * self.delta_time).exp();
     }
 
     // TODO: This tunnels if you move faster than maybe a few blocks a second
     fn collision(&mut self) {
-        let camera_transform = fmc::camera::get_transform();
-        let position = camera_transform.translation - EYE_HEIGHT;
+        let position = fmc::get_player_position();
         let delta_time = Vec3::splat(self.delta_time);
 
         self.properties.climbing = None;
@@ -407,10 +487,11 @@ impl MovementPlugin {
             .cmpgt(Vec3::splat(0.0001))
             .any()
         {
-            fmc::camera::set_transform(Transform {
-                translation: new_position + EYE_HEIGHT,
-                ..camera_transform
-            });
+            fmc::set_player_position(new_position);
+        }
+
+        if self.properties.is_flying {
+            friction = FIGHT_DRAG;
         }
 
         let mass = 1.0;

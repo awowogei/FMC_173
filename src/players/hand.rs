@@ -267,7 +267,7 @@ fn block_mining(
 
         if hand.particle_timer.is_finished() {
             let hit_position =
-                transform.translation() + camera.translation + camera.forward() * distance;
+                transform.translation() + camera.offset + camera.forward() * distance;
 
             if let Some(texture) = block_config.particle_texture(block_face) {
                 // Need to offset so the particle's aabb won't be inside the block

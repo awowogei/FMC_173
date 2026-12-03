@@ -1,6 +1,6 @@
 use fmc_client_api::{self as fmc, MouseButton};
 
-use crate::State;
+use crate::{Config, State};
 
 #[derive(Default)]
 pub struct Hand {
@@ -15,7 +15,8 @@ impl Hand {
             self.target = state.inventory.hotbar[state.inventory.equipped()]
                 .item()
                 .and_then(|item| item.config())
-                .map(|config| config.model);
+                .map(|config| config.model)
+                .or_else(Config::hand_model);
         }
 
         self.update_equip();

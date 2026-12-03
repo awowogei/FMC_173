@@ -11,7 +11,10 @@ mod inventory;
 mod items;
 mod change_detection;
 
+use std::{collections::HashMap, sync::OnceLock};
+
 use fmc_client_api::{self as fmc, Key, prelude::*, ui};
+use serde::Deserialize;
 
 use crate::{
     chat::{Chat, ChatUpdate},
@@ -23,11 +26,34 @@ use crate::{
     hotbar::HotbarInterface,
     interface::{Cursor, Interface, InterfaceVisibility},
     inventory::{Inventory, InventoryInterface, InventoryUpdate},
-    items::ItemConfigs,
+    items::{ItemConfig, ItemId},
     change_detection::Changed,
 };
 
 fmc::register_plugin!(InterfacesPlugin);
+
+#[derive(Deserialize)]
+pub struct Config {
+    items: HashMap<ItemId, ItemConfig>,
+    hand_model: u32,
+}
+
+impl PluginPacket for Config {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("config");
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+impl Config {
+    pub fn item(item_id: ItemId) -> Option<&'static ItemConfig> {
+        CONFIG.get()?.items.get(&item_id)
+    }
+
+    pub fn hand_model() -> Option<u32> {
+        CONFIG.get().map(|config| config.hand_model)
+    }
+}
 
 #[derive(Default)]
 struct Toggle<T: ?Sized> {
@@ -198,8 +224,8 @@ impl fmc::Plugin for InterfacesPlugin {
     }
 
     fn handle_server_data(&mut self, data: PluginData) {
-        if let Some(item_configs) = ItemConfigs::from_message(&data) {
-            item_configs.set();
+        if let Some(config) = Config::from_message(&data) {
+            let _ = CONFIG.set(config);
         } else if let Some(visibility) = InterfaceVisibility::from_message(&data) {
             match visibility {
                 InterfaceVisibility::Open(name) => self.open(&name),

@@ -4,7 +4,7 @@ use fmc::{
     networking::Server,
     physics::Friction,
     physics::{Collider, shapes::Aabb},
-    players::Player,
+    players::{Camera, Player},
     prelude::*,
     protocol::plugins::PluginPacket,
     visibility::EntityMap,
@@ -31,6 +31,7 @@ impl Plugin for MovementPlugin {
 pub enum MovementPluginPacket<'a> {
     Setup {
         blocks: Vec<CollisionConfig>,
+        camera_offset: Vec3,
     },
     /// Changes the player's velocity
     Velocity(Vec3),
@@ -120,8 +121,12 @@ impl From<&Friction> for Vec3Friction {
     }
 }
 
-fn send_setup(net: Res<Server>, blocks: Res<Blocks>, new_players: Query<Entity, Added<Player>>) {
-    for player_entity in new_players.iter() {
+fn send_setup(
+    net: Res<Server>,
+    blocks: Res<Blocks>,
+    new_players: Query<(Entity, &Camera), Added<Player>>,
+) {
+    for (player_entity, camera) in new_players.iter() {
         // TODO: These can be pre-computed
         let block_collision_configs = blocks
             .configs()
@@ -138,6 +143,7 @@ fn send_setup(net: Res<Server>, blocks: Res<Blocks>, new_players: Query<Entity, 
             player_entity,
             MovementPluginPacket::Setup {
                 blocks: block_collision_configs,
+                camera_offset: camera.offset.as_vec3(),
             }
             .to_message(),
         );

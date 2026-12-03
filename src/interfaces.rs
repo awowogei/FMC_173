@@ -5,13 +5,16 @@ use fmc::{
     ecs::system::SystemParam,
     items::{Item, ItemId, ItemStack},
     math::DVec3,
-    models::ModelAssetId,
+    models::{ModelAssetId, Models},
     networking::Server,
     physics::Physics,
     players::{Camera, Player},
     plugins::PluginMessage,
     prelude::*,
-    protocol::{messages, plugins::PluginPacket},
+    protocol::{
+        messages,
+        plugins::{PluginId, PluginPacket},
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -148,7 +151,7 @@ fn close_out_of_range(
     )>,
 ) {
     for (player_entity, player_transform, camera, mut targets) in players.iter_mut() {
-        let eye = player_transform.translation() + camera.translation;
+        let eye = player_transform.translation() + camera.offset;
 
         targets.0.retain(|name, interface_entity| {
             let Ok((mut interface, transform, block_position)) =
@@ -282,10 +285,22 @@ impl PluginPacket for InterfaceVisibility {
     const TAG: Option<&'static str> = Some("visibility");
 }
 
-fn setup(add: On<Add<Player>>, mut commands: Commands) {
+fn setup(
+    add: On<Add<Player>>,
+    mut commands: Commands,
+    net: Res<Server>,
+    items: Res<Items>,
+    models: Res<Models>,
+) {
     commands
         .entity(add.entity)
         .insert((InterfaceCursor::default(), InterfaceTargets::default()));
+
+    net.send_one(
+        add.entity,
+        messages::Plugin::Enable(PluginId::new("interfaces")),
+    );
+    net.send_one(add.entity, Config::new(&items, &models).to_message());
 }
 
 fn drop_cursor(
@@ -303,7 +318,7 @@ fn drop_cursor(
             continue;
         }
 
-        let position = transform.translation() + camera.translation + camera.forward();
+        let position = transform.translation() + camera.offset + camera.forward();
         commands.spawn((
             DroppedItem::new(dropped),
             Transform::from_translation(position),
@@ -323,29 +338,39 @@ struct ItemConfig<'a> {
 }
 
 #[derive(Serialize)]
-struct ItemConfigs<'a>(HashMap<ItemId, ItemConfig<'a>>);
-
-impl PluginPacket for ItemConfigs<'_> {
-    const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("items");
+struct Config<'a> {
+    items: HashMap<ItemId, ItemConfig<'a>>,
+    hand_model: ModelAssetId,
 }
 
-pub fn item_configs(items: &Items) -> messages::PluginData {
-    let configs = items
-        .ids()
-        .values()
-        .map(|id| {
-            let config = items.get_config(id);
-            (
-                *id,
-                ItemConfig {
-                    image: &config.image,
-                    model: config.model_id,
-                    tags: Item::new(*id).tags(),
-                },
-            )
-        })
-        .collect();
+impl PluginPacket for Config<'_> {
+    const PLUGIN: &'static str = "interfaces";
+    const TAG: Option<&'static str> = Some("config");
+}
 
-    ItemConfigs(configs).to_message()
+impl<'a> Config<'a> {
+    fn new(items: &'a Items, models: &Models) -> Self {
+        let configs = items
+            .ids()
+            .values()
+            .map(|id| {
+                let config = items.get_config(id);
+                (
+                    *id,
+                    ItemConfig {
+                        image: &config.image,
+                        model: config.model_id,
+                        tags: Item::new(*id).tags(),
+                    },
+                )
+            })
+            .collect();
+
+        let hand_model = models.get_config_by_name("hand").expect("No hand model").id;
+
+        Self {
+            items: configs,
+            hand_model,
+        }
+    }
 }

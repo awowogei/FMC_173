@@ -1,10 +1,8 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::OnceLock,
-};
+use std::collections::{HashMap, HashSet};
 
-use fmc_client_api::prelude::*;
 use serde::{Deserialize, Serialize};
+
+use crate::Config;
 
 pub type ItemId = u32;
 
@@ -15,26 +13,6 @@ pub struct ItemConfig {
     pub tags: HashSet<String>,
 }
 
-#[derive(Deserialize)]
-pub struct ItemConfigs(HashMap<ItemId, ItemConfig>);
-
-impl PluginPacket for ItemConfigs {
-    const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("items");
-}
-
-static ITEM_CONFIGS: OnceLock<ItemConfigs> = OnceLock::new();
-
-impl ItemConfigs {
-    pub fn set(self) {
-        let _ = ITEM_CONFIGS.set(self);
-    }
-
-    pub fn get(item_id: ItemId) -> Option<&'static ItemConfig> {
-        ITEM_CONFIGS.get()?.0.get(&item_id)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Item {
     pub id: ItemId,
@@ -43,7 +21,7 @@ pub struct Item {
 
 impl Item {
     pub fn config(&self) -> Option<&'static ItemConfig> {
-        ItemConfigs::get(self.id)
+        Config::item(self.id)
     }
 
     pub fn has_tag(&self, tag: &str) -> bool {

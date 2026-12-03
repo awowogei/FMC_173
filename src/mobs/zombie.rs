@@ -192,10 +192,7 @@ fn hunt_player(
                     translation: zombie_transform.translation() + Zombie::EYES,
                     ..default()
                 };
-                transform.look_at(
-                    player_transform.translation() + camera.translation,
-                    DVec3::Y,
-                );
+                transform.look_at(player_transform.translation() + camera.offset, DVec3::Y);
                 let mut raycast = world_map.raycast(&transform, 10.0);
                 let mut hit = false;
                 let player_block_position = BlockPosition::from(player_transform.translation());

@@ -135,7 +135,7 @@ fn item_pickup(
 
         // Some point towards the torso of the player we want the item to move towards when picked
         // up.
-        let player_position = player_transform.translation() + camera.translation * 0.8;
+        let player_position = player_transform.translation() + camera.offset * 0.8;
 
         let neighbourhood = ChunkPosition::from(player_transform.translation()).neighbourhood();
         let item_entities = neighbourhood

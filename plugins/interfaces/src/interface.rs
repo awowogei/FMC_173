@@ -2,8 +2,8 @@ use fmc_client_api::{self as fmc, MouseButton, prelude::*, ui};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    State,
-    items::{CraftingOutput, Item, ItemConfigs, ItemId, ItemStack},
+    Config, State,
+    items::{CraftingOutput, Item, ItemId, ItemStack},
 };
 
 pub trait Interface {
@@ -153,7 +153,7 @@ impl ItemBox {
         }
 
         let count = ui::find(self.node, "count");
-        let config = displayed.and_then(|(item, size)| Some((ItemConfigs::get(item)?, size)));
+        let config = displayed.and_then(|(item, size)| Some((Config::item(item)?, size)));
 
         match config {
             Some((config, size)) => {

@@ -66,7 +66,7 @@ fn use_crate(
             };
 
             let spawn_position =
-                transform.translation() + camera.translation + camera.forward() * target.distance();
+                transform.translation() + camera.offset + camera.forward() * target.distance();
 
             let mut entity_commands = commands.spawn((
                 Mob {

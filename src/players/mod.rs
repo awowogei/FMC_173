@@ -23,8 +23,7 @@ use fmc::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    interfaces,
-    items::{Items, crafting::CraftingGrid},
+    items::crafting::CraftingGrid,
     mobs::MobCap,
     settings::Settings,
     world::{WorldProperties, blocks::Blocks},
@@ -228,11 +227,7 @@ impl From<PlayerSave> for PlayerBundle {
     fn from(save: PlayerSave) -> Self {
         PlayerBundle {
             transform: Transform::from_translation(save.position),
-            camera: Camera::new(Transform {
-                translation: save.camera_position,
-                rotation: save.camera_rotation,
-                ..default()
-            }),
+            camera: save.camera,
             inventory: save.inventory,
             equipment: save.equipment,
             health_bundle: HealthBundle::from_health(save.health),
@@ -248,8 +243,7 @@ impl From<PlayerSave> for PlayerBundle {
 #[derive(Serialize, Deserialize)]
 pub struct PlayerSave {
     position: DVec3,
-    camera_position: DVec3,
-    camera_rotation: DQuat,
+    camera: Camera,
     inventory: Inventory,
     equipment: Equipment,
     health: Health,
@@ -297,7 +291,6 @@ fn add_players(
     settings: Res<Settings>,
     database: Res<Database>,
     models: Res<Models>,
-    items: Res<Items>,
     mut respawn_events: MessageWriter<RespawnEvent>,
     added_players: Query<(Entity, &Player), Added<Player>>,
 ) {
@@ -316,21 +309,14 @@ fn add_players(
 
         net.send_one(
             player_entity,
-            messages::Plugin::Enable(PluginId::new("interfaces")),
-        );
-
-        net.send_one(player_entity, interfaces::item_configs(&items));
-
-        net.send_one(
-            player_entity,
-            messages::CameraPosition {
-                position: bundle.transform.translation + bundle.camera.translation,
+            messages::PlayerPosition {
+                position: bundle.transform.translation,
             },
         );
 
         net.send_one(
             player_entity,
-            messages::CameraRotation {
+            messages::PlayerRotation {
                 rotation: bundle.camera.rotation.as_quat(),
             },
         );
@@ -381,8 +367,7 @@ fn save_player_data_on_disconnect(
 
         PlayerSave {
             position: player_query.transform.translation,
-            camera_position: player_query.camera.translation,
-            camera_rotation: player_query.camera.rotation,
+            camera: *player_query.camera,
             inventory: player_query.inventory.clone(),
             equipment: player_query.equipment.clone(),
             health: player_query.health.clone(),
@@ -400,8 +385,7 @@ fn save_player_data_on_shutdown(
     for player_query in players.iter() {
         PlayerSave {
             position: player_query.transform.translation,
-            camera_position: player_query.camera.translation,
-            camera_rotation: player_query.camera.rotation,
+            camera: *player_query.camera,
             inventory: player_query.inventory.clone(),
             equipment: player_query.equipment.clone(),
             health: player_query.health.clone(),
@@ -428,7 +412,7 @@ fn respawn_players(
     world_properties: Res<WorldProperties>,
     world_map: Res<WorldMap>,
     database: Res<Database>,
-    mut player_query: Query<(&mut Transform, &Camera), With<Player>>,
+    mut player_query: Query<&mut Transform, With<Player>>,
     mut heal_events: MessageWriter<HealEvent>,
     mut respawn_events: MessageReader<RespawnEvent>,
 ) {
@@ -473,8 +457,7 @@ fn respawn_players(
         // TODO: Because of the latency before the client reports back its new position, the player will
         // be alive for a small moment at the spot they died, picking up their items again. So we
         // have to set the position server side too.
-        let (mut player_transform, camera) =
-            player_query.get_mut(respawn_event.player_entity).unwrap();
+        let mut player_transform = player_query.get_mut(respawn_event.player_entity).unwrap();
         player_transform.translation = spawn_position;
 
         heal_events.write(HealEvent {
@@ -484,8 +467,8 @@ fn respawn_players(
 
         net.send_one(
             respawn_event.player_entity,
-            messages::CameraPosition {
-                position: spawn_position + camera.translation,
+            messages::PlayerPosition {
+                position: spawn_position,
             },
         );
     }
@@ -497,7 +480,7 @@ fn respawn_players(
 // models directly, as there will be a small collection of them.
 fn rotate_player_model(
     mut player_query: Query<&mut Transform, With<Player>>,
-    mut camera_rotation_events: MessageReader<NetworkMessage<messages::CameraRotation>>,
+    mut camera_rotation_events: MessageReader<NetworkMessage<messages::PlayerRotation>>,
 ) {
     for rotation_update in camera_rotation_events.read() {
         let mut transform = player_query.get_mut(rotation_update.player_entity).unwrap();

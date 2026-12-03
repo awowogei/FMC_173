@@ -992,7 +992,7 @@ fn targeting(
                     continue;
                 }
 
-                player_transform.translation + camera.translation
+                player_transform.translation + camera.offset
             } else if let Ok((_, other_transform, other_mob_head)) = mob_query.get(target_entity) {
                 other_transform.translation + other_mob_head.position
             } else {
@@ -1031,7 +1031,7 @@ fn targeting(
                     continue;
                 }
 
-                let player_head_position = player_transform.translation + camera.translation;
+                let player_head_position = player_transform.translation + camera.offset;
                 if has_line_of_sight(&head_position, &player_head_position, &world_map, &blocks) {
                     target.set(Some(player_entity));
                     target.last_position = player_head_position;

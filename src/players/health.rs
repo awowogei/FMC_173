@@ -3,7 +3,7 @@ use fmc::{
     math::DVec3,
     networking::{NetworkMessage, Server},
     physics::Physics,
-    players::{Camera, Player},
+    players::Player,
     plugins::PluginMessage,
     prelude::*,
     protocol::{messages, plugins::PluginPacket},
@@ -131,16 +131,16 @@ impl Default for FallDamage {
 }
 
 fn fall_damage(
-    mut fall_damage_query: Query<(&mut FallDamage, &Camera), With<Player>>,
-    mut position_events: MessageReader<NetworkMessage<messages::CameraPosition>>,
+    mut fall_damage_query: Query<&mut FallDamage, With<Player>>,
+    mut position_events: MessageReader<NetworkMessage<messages::PlayerPosition>>,
     mut damage_events: MessageWriter<PlayerDamageEvent>,
 ) {
     for position_update in position_events.read() {
-        let (mut fall_damage, camera) = fall_damage_query
+        let mut fall_damage = fall_damage_query
             .get_mut(position_update.player_entity)
             .unwrap();
 
-        let position = position_update.position - camera.translation;
+        let position = position_update.position;
 
         let now = std::time::Instant::now();
         // TODO: The velocity is not stable when falling? Varies greatly from values of -8 to -3

@@ -175,7 +175,7 @@ fn attack(
         if target.in_line_of_sight && skeleton.shot_timer.tick(time.delta()).just_finished() {
             let model_config = models.get_config_by_name("arrow").unwrap();
 
-            let player_head = player_transform.translation + camera.translation;
+            let player_head = player_transform.translation + camera.offset;
             let skeleton_head = skeleton_transform.translation + Skeleton::EYES;
             let offset = player_head - skeleton_head;
             let flight_time = offset.length() / Arrow::SPEED;
