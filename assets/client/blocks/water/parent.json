@@ -1,11 +1,8 @@
 {
     "type": "cube",
     "material": "water",
-    "friction": [
-        5.0,
-        7.5,
-        5.0
-    ],
+    "friction": 4.0,
+    "density": 1.0,
     "fog": {
         "color": {
             "LinearRgba": {

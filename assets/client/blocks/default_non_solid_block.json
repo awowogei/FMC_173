@@ -1,7 +1,7 @@
 {
     "type": "cube",
     "material": "block",
-    "friction": [ 4.50, 0.4, 4.50 ],
+    "friction": 80.0,
     "interactable": false,
     "fog": {
         "color": {

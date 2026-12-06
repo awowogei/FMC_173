@@ -158,7 +158,9 @@ fn load_blocks(
         configs[event.block_id as usize] = Some(BlockConfig {
             name: json.name,
             model,
-            friction: json.friction.unwrap_or(Friction::Drag(DVec3::ZERO)),
+            friction: json.friction.unwrap_or(Friction::Drag(0.0)),
+            density: json.density,
+            force: json.force,
             replaceable: json.replaceable,
             collider,
             quads: json.quads,
@@ -272,6 +274,8 @@ pub struct BlockConfig {
     pub model: Option<ModelAssetId>,
     /// The friction of the block's surfaces or its drag.
     pub friction: Friction,
+    pub density: f64,
+    pub force: DVec3,
     /// Makes it possible to replace the block by placing another in its position.
     pub replaceable: bool,
     /// Collider used for physics and hit detection.
@@ -296,7 +300,7 @@ pub struct BlockConfig {
 }
 
 impl BlockConfig {
-    pub fn drag(&self) -> Option<DVec3> {
+    pub fn drag(&self) -> Option<f64> {
         self.friction.drag()
     }
 
@@ -342,6 +346,10 @@ impl BlockConfig {
 struct BlockConfigJson {
     name: String,
     friction: Option<Friction>,
+    #[serde(default)]
+    density: f64,
+    #[serde(default)]
+    force: DVec3,
     #[serde(default)]
     replaceable: bool,
     model: Option<String>,

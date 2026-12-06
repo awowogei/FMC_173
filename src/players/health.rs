@@ -243,8 +243,8 @@ fn change_health(
                 }
 
                 let random_direction = (rng.next_f32() * std::f32::consts::TAU) as f64;
-                let velocity_x = random_direction.sin() as f64 * 15.0 * rng.next_f32() as f64;
-                let velocity_z = random_direction.cos() as f64 * 15.0 * rng.next_f32() as f64;
+                let velocity_x = random_direction.sin() as f64 * 7.5 * rng.next_f32() as f64;
+                let velocity_z = random_direction.cos() as f64 * 7.5 * rng.next_f32() as f64;
                 let velocity_y = 6.5;
 
                 let new_item_stack = std::mem::take(item_stack);

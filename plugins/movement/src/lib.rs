@@ -2,13 +2,13 @@ use std::collections::HashMap;
 
 use fmc_client_api::{
     self as fmc,
-    math::{BVec3, DVec3, Mat3, Vec3Swizzles},
+    math::{DVec3, Mat3, Vec3Swizzles},
     prelude::*,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-// sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
-const JUMP_VELOCITY: f32 = 9.0;
+// sqrt(2 * gravity * wanted height(1.4)) + some for drag resistance
+const JUMP_VELOCITY: f32 = 9.5;
 const GRAVITY: Vec3 = Vec3::new(0.0, -32.0, 0.0);
 // TODO: I think this should be a thing only if you hold space. If you are skilled you can press
 // space again as soon as you land if you have released it in the meantime.
@@ -19,7 +19,11 @@ const GRAVITY: Vec3 = Vec3::new(0.0, -32.0, 0.0);
 // This is needed so that whenever you land early you can't just instantly jump again.
 // v_t = v_0 * at => (v_t - v_0) / a = t
 const JUMP_TIME: f32 = JUMP_VELOCITY * 1.7 / -GRAVITY.y;
-const FIGHT_DRAG: Vec3 = Vec3::new(4.0, 10.0, 4.0);
+const FLIGHT_DRAG: Vec3 = Vec3::new(4.0, 10.0, 4.0);
+const WALK_SPEED: f32 = 5.0;
+const SWIM_SPEED: f32 = 2.25;
+const PLAYER_DENSITY: f32 = 2.0;
+const PLAYER_HEIGHT: f32 = 1.8;
 
 type ModelId = u32;
 
@@ -36,7 +40,19 @@ struct MovementPlugin {
     bob_distance: f32,
     bob_amplitude: f32,
     velocity_offset: f32,
+    crouch_offset: f32,
+    moving: bool,
+    sent_moving: bool,
     initialized: bool,
+}
+
+#[derive(Serialize)]
+enum MovementUpdate {
+    Moving(bool),
+}
+
+impl PluginPacket for MovementUpdate {
+    const PLUGIN: &'static str = "movement";
 }
 
 #[derive(Default)]
@@ -44,12 +60,87 @@ struct PlayerProperties {
     game_mode: GameMode,
     acceleration: Vec3,
     velocity: Vec3,
-    climbing: Option<Vec3>,
+    climbing: ClimbingState,
     is_swimming: bool,
-    is_grounded: BVec3,
+    grounded: Vec3,
     is_flying: bool,
     last_spacebar: f32,
     last_jump: f32,
+    friction: Vec3,
+    drag: f32,
+    buoyancy: f32,
+    submerged: f32,
+    force: Vec3,
+    crouching: bool,
+}
+
+#[derive(Default)]
+struct ClimbingState {
+    active: bool,
+    contact: bool,
+    facing: Option<Vec3>,
+}
+
+impl PlayerProperties {
+    fn is_grounded(&self) -> bool {
+        self.grounded.y == -1.0
+    }
+
+    fn against_wall(&self, direction: Vec3) -> bool {
+        self.grounded.x * direction.x > 0.0 || self.grounded.z * direction.z > 0.0
+    }
+
+    fn accelerate(&self, direction: Vec3, speed: f32) -> Vec3 {
+        let grip = if self.is_swimming {
+            self.friction.y + self.drag
+        } else if self.is_grounded() {
+            self.friction.y
+        } else {
+            self.drag
+        };
+        direction * speed * grip
+    }
+
+    fn apply_acceleration(&mut self, delta_time: f32) {
+        let decay = if self.is_flying {
+            FLIGHT_DRAG
+        } else {
+            Vec3::splat(self.drag)
+                + Vec3::new(
+                    self.friction.y.max(self.friction.z),
+                    self.friction.x.max(self.friction.z),
+                    self.friction.x.max(self.friction.y),
+                )
+        };
+        let acceleration = self.acceleration + self.force;
+        let factor = (-decay * delta_time).exp();
+        self.velocity = self.velocity * factor
+            + Vec3::select(
+                decay.cmpeq(Vec3::ZERO),
+                acceleration * delta_time,
+                acceleration * (1.0 - factor) / decay,
+            );
+
+        if self.is_flying {
+            return;
+        }
+
+        for axis in 0..3 {
+            if self.friction[axis] == 0.0 {
+                continue;
+            }
+
+            let mut tangent = self.velocity;
+            tangent[axis] = 0.0;
+            let speed = tangent.length();
+            if speed == 0.0 || speed > 0.25 {
+                continue;
+            }
+
+            let new_speed = (speed - self.friction[axis] * 0.25 * delta_time).max(0.0);
+            self.velocity -= tangent * (1.0 - new_speed / speed);
+        }
+    }
 }
 
 #[derive(Default, PartialEq)]
@@ -94,6 +185,11 @@ impl fmc::Plugin for MovementPlugin {
             }
         }
         self.animate_view();
+
+        if self.moving != self.sent_moving {
+            self.sent_moving = self.moving;
+            fmc::send_server_data(MovementUpdate::Moving(self.moving).to_message());
+        }
     }
 
     fn handle_server_data(&mut self, data: PluginData) {
@@ -173,7 +269,7 @@ impl MovementPlugin {
         let (camera_velocity, hand_velocity) = self.velocity_offset();
 
         fmc::camera::set_transform(Transform {
-            translation: self.camera_offset + camera_bob + camera_velocity,
+            translation: self.camera_offset + camera_bob + camera_velocity + self.crouch_offset(),
             ..camera_transform
         });
 
@@ -191,10 +287,9 @@ impl MovementPlugin {
 
         let horizontal_speed = self.properties.velocity.xz().length();
 
-        let walking = self.properties.is_grounded.y
+        let walking = self.properties.is_grounded()
             && !self.properties.is_flying
-            && !self.properties.is_swimming
-            && self.properties.climbing.is_none()
+            && !self.properties.climbing.active
             && self.properties.game_mode != GameMode::Spectator;
 
         let target_amplitude = if walking {
@@ -243,6 +338,22 @@ impl MovementPlugin {
         )
     }
 
+    fn crouch_offset(&mut self) -> Vec3 {
+        const DROP: f32 = 0.25;
+        const RESPONSIVENESS: f32 = 15.0;
+
+        let target = if self.properties.crouching && !self.properties.climbing.active {
+            -DROP
+        } else {
+            0.0
+        };
+
+        let blend = 1.0 - (-RESPONSIVENESS * self.delta_time).exp();
+        self.crouch_offset += (target - self.crouch_offset) * blend;
+
+        Vec3::Y * self.crouch_offset
+    }
+
     fn toggle_flight(&mut self, keyboard: &fmc::Keyboard) {
         if self.properties.game_mode != GameMode::Creative
             || !keyboard.just_released(fmc::Key::Space)
@@ -263,56 +374,127 @@ impl MovementPlugin {
         let forward = Vec3::new(camera_forward.x, 0., camera_forward.z);
         let sideways = Vec3::new(-camera_forward.z, 0., camera_forward.x);
 
-        let mut horizontal_acceleration = Vec3::ZERO;
-        let mut vertical_acceleration = GRAVITY;
+        let mut direction = Vec3::ZERO;
+        let mut vertical = 0.0;
 
         for key in keyboard.pressed.iter() {
             match key {
-                fmc::Key::W => horizontal_acceleration += forward,
-                fmc::Key::S => horizontal_acceleration -= forward,
-                fmc::Key::A => horizontal_acceleration -= sideways,
-                fmc::Key::D => horizontal_acceleration += sideways,
+                fmc::Key::W => direction += forward,
+                fmc::Key::S => direction -= forward,
+                fmc::Key::A => direction -= sideways,
+                fmc::Key::D => direction += sideways,
                 fmc::Key::Space => {
                     if self.properties.is_swimming {
-                        vertical_acceleration.y = 30.0
-                    } else if self.properties.is_grounded.y && self.properties.last_jump > JUMP_TIME
+                        vertical += 1.0;
+                    } else if !self.properties.climbing.active
+                        && self.properties.is_grounded()
+                        && self.properties.last_jump > JUMP_TIME
                     {
                         self.properties.last_jump = 0.0;
                         self.properties.velocity.y = JUMP_VELOCITY;
                     }
                 }
-                fmc::Key::ShiftLeft => {
-                    if self.properties.is_swimming {
-                        vertical_acceleration.y = -30.0
-                    } else if self.properties.climbing.is_some() {
-                        self.properties.velocity.y = 0.0;
-                        vertical_acceleration.y = 0.0;
-                    }
-                }
+                fmc::Key::ShiftLeft => vertical -= 1.0,
                 _ => (),
             }
         }
 
-        if horizontal_acceleration != Vec3::ZERO {
-            // Normalize the product instead of the inputs so it stays unit length no matter how
-            // many buttons are pressed.
-            horizontal_acceleration = horizontal_acceleration.normalize();
+        // Normalize the product instead of the inputs so it stays unit length no matter how
+        // many buttons are pressed.
+        let direction = direction.normalize_or_zero();
+        self.moving = direction != Vec3::ZERO;
+        let properties = &mut self.properties;
+        properties.crouching = keyboard.pressed(fmc::Key::ShiftLeft);
 
-            if self.properties.is_grounded.y {
-                horizontal_acceleration *= 50.0;
+        let pushing_in = properties.climbing.contact
+            && properties
+                .climbing
+                .facing
+                .is_some_and(|facing| facing.dot(direction) < -0.15);
+        if pushing_in {
+            properties.climbing.active = true;
+        }
+
+        let speed = if properties.is_swimming {
+            SWIM_SPEED
+        } else if properties.is_grounded() {
+            if properties.crouching {
+                WALK_SPEED * 0.25
             } else {
-                horizontal_acceleration *= 20.0;
+                WALK_SPEED
+            }
+        } else {
+            0.0
+        };
+        let mut acceleration =
+            GRAVITY * (1.0 - properties.buoyancy) + properties.accelerate(direction, speed);
+
+        if properties.is_swimming {
+            const SWIM_FORCE: f32 = 24.0;
+            if vertical != 0.0 {
+                acceleration.y = vertical * SWIM_FORCE;
             }
 
-            if let Some(climbing_direction) = self.properties.climbing
-                && climbing_direction.dot(horizontal_acceleration) < 0.0
-            {
-                self.properties.velocity.y = 5.0;
-                vertical_acceleration.y = 0.0;
+            if properties.against_wall(direction) && vertical > 0.0 && properties.submerged < 0.6 / PLAYER_HEIGHT {
+                let position = fmc::get_player_position();
+                let above = position.floor().as_ivec3() + IVec3::Y;
+                let is_air = fmc::get_block(above).is_some_and(|block_id| {
+                    let config = &self.block_configs[block_id as usize];
+                    config.drag().is_some() && config.density == 0.0
+                });
+                if is_air {
+                    let height = above.y as f32 - position.y;
+                    let boost = (2.0 * -GRAVITY.y * (height + 0.1)).sqrt();
+                    properties.velocity.y = properties.velocity.y.max(boost);
+                }
+            }
+        } else if properties.climbing.active {
+            const CLIMB_SPEED: f32 = 3.0;
+            const CLIMB_SIDEWAYS_SPEED: f32 = 2.0;
+            const CLIMB_ACCELERATION: f32 = 16.0;
+
+            acceleration.y = 0.0;
+            let target = if keyboard.pressed(fmc::Key::Space) || pushing_in {
+                CLIMB_SPEED
+            } else if properties.crouching {
+                0.0
+            } else {
+                -CLIMB_SPEED * 1.5
+            };
+            let change = CLIMB_ACCELERATION * self.delta_time;
+            properties.velocity.y +=
+                (target - properties.velocity.y).clamp(-change, change);
+
+            if !properties.is_grounded() {
+                const DECAY: f32 = 10.0;
+                let facing = properties.climbing.facing.unwrap_or(Vec3::ZERO);
+                properties.velocity += direction * CLIMB_SIDEWAYS_SPEED * DECAY * self.delta_time;
+                let normal = facing * properties.velocity.dot(facing).min(0.0);
+                let along = properties.velocity - normal;
+                properties.velocity.x = normal.x + (along.x.abs() - 0.1 * self.delta_time).max(0.0).copysign(along.x) * (-DECAY * self.delta_time).exp();
+                properties.velocity.z = normal.z + (along.z.abs() - 0.1 * self.delta_time).max(0.0).copysign(along.z) * (-DECAY * self.delta_time).exp();
+            }
+        } else if !properties.is_grounded() {
+            // re-direction while in free fall
+            const ACCELERATION: f32 = 8.0;
+            let change = ACCELERATION * self.delta_time;
+
+            let horizontal = Vec3::new(properties.velocity.x, 0.0, properties.velocity.z);
+            let horizontal_speed = horizontal.length();
+            if direction != Vec3::ZERO {
+                let limit = horizontal_speed.max(WALK_SPEED / 1.5);
+                let new_horizontal = (horizontal + direction * change).clamp_length_max(limit);
+                properties.velocity.x = new_horizontal.x;
+                properties.velocity.z = new_horizontal.z;
+            } else {
+                if horizontal_speed > 0.0 {
+                    let new_speed = (horizontal_speed - change).max(0.0);
+                    properties.velocity -= horizontal * (1.0 - new_speed / horizontal_speed);
+                }
             }
         }
 
-        self.properties.acceleration = horizontal_acceleration + vertical_acceleration;
+        properties.acceleration = acceleration;
     }
 
     fn flight_controller(&mut self, keyboard: &fmc::Keyboard) {
@@ -337,6 +519,7 @@ impl MovementPlugin {
         }
 
         let mut acceleration = horizontal.normalize_or_zero() * 44.0;
+        self.moving = acceleration != Vec3::ZERO;
         acceleration.y = vertical;
 
         if keyboard.pressed(fmc::Key::ControlLeft) {
@@ -344,21 +527,70 @@ impl MovementPlugin {
         }
 
         self.properties.acceleration = acceleration;
+        self.properties.crouching = false;
     }
 
     fn no_collision(&mut self) {
         let position = fmc::get_player_position();
-        let delta_time = Vec3::splat(self.delta_time);
 
-        self.properties.velocity += self.properties.acceleration * delta_time;
-        let new_position = position + self.properties.velocity * delta_time;
+        let factor = (-FLIGHT_DRAG * self.delta_time).exp();
+        self.properties.velocity = self.properties.velocity * factor
+            + self.properties.acceleration * (1.0 - factor) / FLIGHT_DRAG;
+        let new_position = position + self.properties.velocity * self.delta_time;
 
         if position != new_position {
             fmc::set_player_position(new_position);
         }
+    }
 
-        let mass = 1.0;
-        self.properties.velocity *= (-FIGHT_DRAG / mass * self.delta_time).exp();
+    fn has_ground(&self, position: Vec3) -> bool {
+        let band = Aabb::from_min_max(Vec3::new(-0.3, -0.05, -0.3), Vec3::new(0.3, 0.0, 0.3));
+        let band_collider = Collider::Single(band.clone());
+        let transform = Transform::from_translation(position);
+
+        for block_pos in band_collider.iter_block_positions(&transform) {
+            let Some(block_id) = fmc::get_block(block_pos) else {
+                continue;
+            };
+            let block_config = &self.block_configs[block_id as usize];
+            if block_config.is_model || block_config.drag().is_some() {
+                continue;
+            }
+
+            let rotation = if let Some(block_state) = fmc::get_block_state(block_pos) {
+                BlockState(block_state).rotation()
+            } else {
+                DQuat::IDENTITY
+            };
+            let block_transform = Transform {
+                translation: block_pos.as_vec3() + 0.5,
+                rotation,
+                ..Transform::IDENTITY
+            };
+
+            if band_collider
+                .intersection(&transform, &block_transform, &block_config.collider)
+                .is_some()
+            {
+                return true;
+            }
+        }
+
+        let world_band = band.transform(&transform);
+        for model_id in fmc::get_models(world_band.min(), world_band.max()) {
+            let Some(config) = self.models.get(&model_id) else {
+                continue;
+            };
+            let model_transform = fmc::get_model_transform(model_id);
+            if band_collider
+                .intersection(&transform, &model_transform, &config.collider)
+                .is_some()
+            {
+                return true;
+            }
+        }
+
+        false
     }
 
     // TODO: This tunnels if you move faster than maybe a few blocks a second
@@ -366,26 +598,39 @@ impl MovementPlugin {
         let position = fmc::get_player_position();
         let delta_time = Vec3::splat(self.delta_time);
 
-        self.properties.climbing = None;
+        self.properties.apply_acceleration(self.delta_time);
+
+        if self.properties.crouching && self.properties.is_grounded() {
+            if !self.has_ground(position + Vec3::X * self.properties.velocity.x * self.delta_time) {
+                self.properties.velocity.x = 0.0;
+            }
+            if !self.has_ground(position + Vec3::Z * self.properties.velocity.z * self.delta_time) {
+                self.properties.velocity.z = 0.0;
+            }
+        }
+
+        self.properties.climbing.contact = false;
 
         if self.properties.velocity.x != 0.0 {
-            self.properties.is_grounded.x = false;
+            self.properties.grounded.x = 0.0;
         }
         if self.properties.velocity.y != 0.0 {
-            self.properties.is_grounded.y = false;
+            self.properties.grounded.y = 0.0;
         }
         if self.properties.velocity.z != 0.0 {
-            self.properties.is_grounded.z = false;
+            self.properties.grounded.z = 0.0;
         }
 
-        self.properties.velocity += self.properties.acceleration * delta_time;
-
-        let was_swimming = self.properties.is_swimming;
-        self.properties.is_swimming = false;
+        self.properties.friction = Vec3::ZERO;
+        self.properties.drag = 0.0;
+        self.properties.buoyancy = 0.0;
+        self.properties.submerged = 0.0;
 
         let mut new_position = position + self.properties.velocity * delta_time;
         let mut move_back = Vec3::ZERO;
-        let mut friction = Vec3::ZERO;
+        let mut force_sum = Vec3::ZERO;
+        let mut force_count = 0;
+        let mut climbable_facing = None;
         for velocity in [
             Vec3::new(0.0, self.properties.velocity.y, 0.0),
             Vec3::new(self.properties.velocity.x, 0.0, self.properties.velocity.z),
@@ -395,6 +640,11 @@ impl MovementPlugin {
             let player_aabb =
                 Aabb::from_min_max(Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 1.8, 0.3));
             let player_collider = Collider::Single(player_aabb.clone());
+            let player_volume = 8.0 * player_aabb.half_extents.element_product();
+            let mut displaced_mass = 0.0;
+            let mut displaced_volume = 0.0;
+            let mut drag_sum = 0.0;
+            let mut drag_volume = 0.0;
 
             for block_pos in player_collider.iter_block_positions(&pos_after_move) {
                 let block_id = match fmc::get_block(block_pos) {
@@ -415,6 +665,14 @@ impl MovementPlugin {
                     DQuat::IDENTITY
                 };
 
+                if block_config.climbable {
+                    if block_config.drag().is_some() {
+                        climbable_facing = Some(Vec3::ZERO);
+                    } else {
+                        climbable_facing = Some((rotation * DVec3::Z).as_vec3());
+                    }
+                }
+
                 let block_transform = Transform {
                     translation: block_pos.as_vec3() + 0.5,
                     rotation,
@@ -430,13 +688,29 @@ impl MovementPlugin {
                 };
 
                 if block_config.climbable {
-                    self.properties.climbing = Some((rotation * DVec3::Z).as_vec3());
+                    if block_config.drag().is_some() {
+                        self.properties.climbing.active = true;
+                    } else {
+                        self.properties.climbing.contact = true;
+                    }
                 }
 
                 if let Some(drag) = block_config.drag() {
-                    friction = friction.max(drag);
-                    if drag.y >= 0.5 {
-                        self.properties.is_swimming = true;
+                    let overlap = overlap
+                        .abs()
+                        .min(2.0 * player_aabb.half_extents)
+                        .min(2.0 * block_config.collider.as_aabb().half_extents);
+                    let volume = overlap.element_product();
+                    drag_sum += drag * volume;
+                    drag_volume += volume;
+                    let block_force = (rotation * block_config.force.as_dvec3()).as_vec3();
+                    if block_force != Vec3::ZERO {
+                        force_sum += block_force;
+                        force_count += 1;
+                    }
+                    if block_config.density > 0.0 {
+                        displaced_volume += volume;
+                        displaced_mass += block_config.density * volume;
                     }
                     continue;
                 }
@@ -444,13 +718,24 @@ impl MovementPlugin {
                 Self::resolve_conflict(
                     &mut self.properties,
                     &mut move_back,
-                    &mut friction,
                     &block_config,
                     velocity,
                     overlap,
                     delta_time,
                 );
             }
+
+            if drag_volume > 0.0 {
+                self.properties.drag = self.properties.drag.max(drag_sum / drag_volume);
+            }
+            self.properties.buoyancy = self
+                .properties
+                .buoyancy
+                .max(displaced_mass / (PLAYER_DENSITY * player_volume));
+            self.properties.submerged = self
+                .properties
+                .submerged
+                .max(displaced_volume / player_volume);
 
             let world_aabb = player_aabb.transform(&pos_after_move);
             for model_id in fmc::get_models(world_aabb.min(), world_aabb.max()) {
@@ -471,7 +756,6 @@ impl MovementPlugin {
                 Self::resolve_conflict(
                     &mut self.properties,
                     &mut move_back,
-                    &mut friction,
                     &config,
                     velocity,
                     intersection,
@@ -479,6 +763,25 @@ impl MovementPlugin {
                 );
             }
         }
+
+        if self.properties.submerged >= 0.7 / PLAYER_HEIGHT {
+            self.properties.is_swimming = true;
+        } else if self.properties.submerged < 0.5 / PLAYER_HEIGHT || self.properties.is_grounded() {
+            self.properties.is_swimming = false;
+        }
+
+        self.properties.climbing.facing = climbable_facing;
+        if climbable_facing.is_none() {
+            self.properties.climbing.active = false;
+        } else if !self.properties.is_grounded() {
+            self.properties.climbing.active = true;
+        }
+
+        self.properties.force = if force_count > 0 {
+            force_sum / force_count as f32
+        } else {
+            Vec3::ZERO
+        };
 
         new_position += move_back;
 
@@ -489,30 +792,12 @@ impl MovementPlugin {
         {
             fmc::set_player_position(new_position);
         }
-
-        if self.properties.is_flying {
-            friction = FIGHT_DRAG;
-        }
-
-        let mass = 1.0;
-        self.properties.velocity *= (-friction / mass * self.delta_time).exp();
-        self.properties.velocity = Vec3::select(
-            self.properties.velocity.abs().cmplt(Vec3::splat(0.01)),
-            Vec3::ZERO,
-            self.properties.velocity,
-        );
-
-        // Give a little boost when exiting water so that the bob stays constant.
-        if was_swimming && !self.properties.is_swimming {
-            self.properties.velocity.y += 1.5;
-        }
     }
 
     #[inline]
     fn resolve_conflict(
         properties: &mut PlayerProperties,
         move_back: &mut Vec3,
-        friction: &mut Vec3,
         config: &CollisionConfig,
         velocity: Vec3,
         overlap: Vec3,
@@ -523,46 +808,46 @@ impl MovementPlugin {
             & backwards_time.cmpgt(Vec3::splat(0.0));
         let resolution_axis = Vec3::select(valid_axes, backwards_time, Vec3::MIN).max_element();
 
-        if properties.is_grounded.y && overlap.y > 0.0 && overlap.y < 0.51 {
+        if properties.is_grounded() && overlap.y > 0.0 && overlap.y < 0.51 {
             // This let's the player step up short distances when moving horizontally
             move_back.y = move_back.y.max(0.05_f32.min(overlap.y + overlap.y / 100.0));
-            properties.is_grounded.y = true;
+            properties.grounded.y = -1.0;
             properties.velocity.y = 0.0;
 
             if velocity.y.is_sign_positive() {
-                *friction = friction.max(config.surface_friction(BlockFace::Bottom));
+                properties.friction.y = properties.friction.y.max(config.surface(BlockFace::Bottom));
             } else {
-                *friction = friction.max(config.surface_friction(BlockFace::Top));
+                properties.friction.y = properties.friction.y.max(config.surface(BlockFace::Top));
             }
         } else if resolution_axis == backwards_time.y {
             move_back.y = overlap.y + overlap.y / 100.0;
-            properties.is_grounded.y = true;
+            properties.grounded.y = velocity.y.signum();
             properties.velocity.y = 0.0;
 
             if velocity.y.is_sign_positive() {
-                *friction = friction.max(config.surface_friction(BlockFace::Bottom));
+                properties.friction.y = properties.friction.y.max(config.surface(BlockFace::Bottom));
             } else {
-                *friction = friction.max(config.surface_friction(BlockFace::Top));
+                properties.friction.y = properties.friction.y.max(config.surface(BlockFace::Top));
             }
         } else if resolution_axis == backwards_time.x {
             move_back.x = overlap.x + overlap.x / 100.0;
-            properties.is_grounded.x = true;
+            properties.grounded.x = velocity.x.signum();
             properties.velocity.x = 0.0;
 
             if velocity.x.is_sign_positive() {
-                *friction = friction.max(config.surface_friction(BlockFace::Left));
+                properties.friction.x = properties.friction.x.max(config.surface(BlockFace::Left));
             } else {
-                *friction = friction.max(config.surface_friction(BlockFace::Right));
+                properties.friction.x = properties.friction.x.max(config.surface(BlockFace::Right));
             }
         } else if resolution_axis == backwards_time.z {
             move_back.z = overlap.z + overlap.z / 100.0;
-            properties.is_grounded.z = true;
+            properties.grounded.z = velocity.z.signum();
             properties.velocity.z = 0.0;
 
             if velocity.z.is_sign_positive() {
-                *friction = friction.max(config.surface_friction(BlockFace::Back));
+                properties.friction.z = properties.friction.z.max(config.surface(BlockFace::Back));
             } else {
-                *friction = friction.max(config.surface_friction(BlockFace::Front));
+                properties.friction.z = properties.friction.z.max(config.surface(BlockFace::Front));
             }
         } else {
             // When velocity is really small there's numerical precision problems. Since a
@@ -662,13 +947,15 @@ impl Aabb {
 pub struct CollisionConfig {
     collider: Collider,
     friction: Friction,
+    density: f32,
+    force: Vec3,
     climbable: bool,
     is_model: bool,
 }
 
 impl CollisionConfig {
-    fn surface_friction(&self, face: BlockFace) -> Vec3 {
-        let friction = match self.friction {
+    fn surface(&self, face: BlockFace) -> f32 {
+        match self.friction {
             Friction::Surface {
                 front,
                 back,
@@ -677,23 +964,21 @@ impl CollisionConfig {
                 top,
                 bottom,
             } => match face {
-                BlockFace::Front => Vec3::splat(front),
-                BlockFace::Back => Vec3::splat(back),
-                BlockFace::Right => Vec3::splat(right),
-                BlockFace::Left => Vec3::splat(left),
-                BlockFace::Top => Vec3::splat(top),
-                BlockFace::Bottom => Vec3::splat(bottom),
+                BlockFace::Front => front,
+                BlockFace::Back => back,
+                BlockFace::Right => right,
+                BlockFace::Left => left,
+                BlockFace::Top => top,
+                BlockFace::Bottom => bottom,
             },
-            _ => return Vec3::ZERO,
-        };
-
-        friction
+            _ => 0.0,
+        }
     }
 
-    fn drag(&self) -> Option<Vec3> {
+    fn drag(&self) -> Option<f32> {
         match self.friction {
-            Friction::Drag(drag) => return Some(drag),
-            _ => return None,
+            Friction::Drag(drag) => Some(drag),
+            _ => None,
         }
     }
 }
@@ -717,7 +1002,7 @@ pub enum Friction {
         top: f32,
         bottom: f32,
     },
-    Drag(Vec3),
+    Drag(f32),
 }
 
 #[derive(Deserialize)]

@@ -181,7 +181,7 @@ fn arrows(
             }
         }
 
-        let mut friction = DVec3::ZERO;
+        let mut friction: f64 = 0.0;
         let mut raycast = world_map.raycast(&transform, max_distance);
         while let Some(block_id) = raycast.next_block() {
             let block_config = blocks.get_config(&block_id);

@@ -178,7 +178,7 @@ fn explode(
             if block_id == tnt {
                 ignite_writer.write(TntIgnition {
                     position,
-                    velocity: to_block.normalize_or_zero() * strength.max(0.0) * 10.0,
+                    velocity: to_block.normalize_or_zero() * strength.max(0.0) * 5.0,
                     fuse: 0.5 + rng.next_f32(),
                 });
             } else if block_id != air {

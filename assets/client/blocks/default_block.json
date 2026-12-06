@@ -2,12 +2,7 @@
     "type": "cube",
     "material": "block",
     "friction": {
-        "front": 0,
-        "back": 0,
-        "right": 0,
-        "left": 0,
-        "top": 10.0,
-        "bottom": 0
+        "top": 0.3
     },
     "hardness": 1.0,
     "interactable": false,

@@ -85,8 +85,9 @@ fn spawn_model(
         aabb.center.y -= 0.01 / scale;
 
         let mut animation_player = AnimationPlayer::default();
-        let animation_index = model_config.animations.get("dropped").cloned();
-        animation_player.set_idle_animation(animation_index);
+        if let Some(animation_index) = model_config.animations.get("dropped") {
+            animation_player.play(*animation_index).repeat();
+        }
 
         let mut entity_commands = commands.entity(entity);
 
@@ -102,8 +103,8 @@ fn spawn_model(
             physics.mass = MASS;
         } else {
             let random = rng.next_f32() * std::f32::consts::TAU;
-            let velocity_x = random.sin() as f64 * 3.0;
-            let velocity_z = random.cos() as f64 * 3.0;
+            let velocity_x = random.sin() as f64 * 1.5;
+            let velocity_z = random.cos() as f64 * 1.5;
             let velocity_y = 3.0 + rng.next_f32() as f64;
 
             entity_commands.insert(Physics {

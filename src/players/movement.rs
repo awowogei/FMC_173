@@ -1,10 +1,11 @@
 use fmc::{
     blocks::BlockPosition,
-    models::{Model, ModelId, ModelSystems},
+    models::{AnimationPlayer, Model, ModelId, ModelSystems, Models},
     networking::Server,
     physics::Friction,
     physics::{Collider, shapes::Aabb},
     players::{Camera, Player},
+    plugins::PluginMessage,
     prelude::*,
     protocol::plugins::PluginPacket,
     visibility::EntityMap,
@@ -14,7 +15,7 @@ use fmc::{
     },
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::world::blocks::Blocks;
@@ -22,8 +23,43 @@ use crate::world::blocks::Blocks;
 pub(super) struct MovementPlugin;
 impl Plugin for MovementPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, send_setup)
+        app.add_plugin_message::<MovementUpdate>()
+            .add_systems(Update, (send_setup, movement_animations))
             .add_systems(Last, send_block_models.after(ModelSystems));
+    }
+}
+
+#[derive(Deserialize)]
+enum MovementUpdate {
+    Moving(bool),
+}
+
+impl PluginPacket for MovementUpdate {
+    const PLUGIN: &'static str = "movement";
+}
+
+fn movement_animations(
+    models: Res<Models>,
+    mut animation_players: Query<&mut AnimationPlayer, With<Player>>,
+    mut updates: MessageReader<PluginMessage<MovementUpdate>>,
+) {
+    let model = models.get_config_by_name("player").unwrap();
+    let walk = model.animations["walk"];
+    let idle = model.animations["idle"];
+
+    for update in updates.read() {
+        let Ok(mut animation_player) = animation_players.get_mut(update.player_entity) else {
+            continue;
+        };
+
+        match update.message {
+            MovementUpdate::Moving(true) => {
+                animation_player.play(walk).repeat().transition(idle, 0.3);
+            }
+            MovementUpdate::Moving(false) => {
+                animation_player.play(idle).repeat().transition(walk, 0.3);
+            }
+        }
     }
 }
 
@@ -49,6 +85,8 @@ impl PluginPacket for MovementPluginPacket<'_> {
 pub struct CollisionConfig {
     collider: Vec3Collider,
     friction: Vec3Friction,
+    density: f32,
+    force: Vec3,
     climbable: bool,
     is_model: bool,
 }
@@ -95,7 +133,7 @@ enum Vec3Friction {
         top: f32,
         bottom: f32,
     },
-    Drag(Vec3),
+    Drag(f32),
 }
 
 impl From<&Friction> for Vec3Friction {
@@ -109,14 +147,14 @@ impl From<&Friction> for Vec3Friction {
                 top,
                 bottom,
             } => Vec3Friction::Surface {
-                front: *front as f32,
-                back: *back as f32,
-                right: *right as f32,
-                left: *left as f32,
-                top: *top as f32,
-                bottom: *bottom as f32,
+                front: front.unwrap_or(0.0) as f32,
+                back: back.unwrap_or(0.0) as f32,
+                right: right.unwrap_or(0.0) as f32,
+                left: left.unwrap_or(0.0) as f32,
+                top: top.unwrap_or(0.0) as f32,
+                bottom: bottom.unwrap_or(0.0) as f32,
             },
-            Friction::Drag(drag) => Vec3Friction::Drag(drag.as_vec3()),
+            Friction::Drag(drag) => Vec3Friction::Drag(*drag as f32),
         }
     }
 }
@@ -134,6 +172,8 @@ fn send_setup(
             .map(|config| CollisionConfig {
                 collider: Vec3Collider::from(&config.collider),
                 friction: Vec3Friction::from(&config.friction),
+                density: config.density as f32,
+                force: config.force.as_vec3(),
                 climbable: &config.name == "ladder",
                 is_model: config.model.is_some(),
             })
@@ -181,6 +221,8 @@ fn send_block_models(
                             CollisionConfig {
                                 collider: Vec3Collider::from(&block_config.collider),
                                 friction: Vec3Friction::from(&block_config.friction),
+                                density: block_config.density as f32,
+                                force: block_config.force.as_vec3(),
                                 climbable: false,
                                 is_model: true,
                             },

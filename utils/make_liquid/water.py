@@ -7,8 +7,9 @@ import math
 
 base_name = "water"
 material_name = "water"
-friction = [5.0, 7.5, 5.0]
-force = 6.0
+friction = 4.0
+density = 1.0
+force = 11.5
 flowing_texture_name = "flowing_water.png"
 still_texture_name = "still_water.png"
 fog = {
@@ -252,6 +253,7 @@ parent = {
     "type": "cube",
     "material": material_name,
     "friction": friction,
+    "density": density,
     "fog": fog,
     "replaceable": True,
     "blast_resistance": 100.0,

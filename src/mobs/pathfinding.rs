@@ -283,7 +283,7 @@ impl PathFinder {
             if let Some(block_id) = world_map.get_block(position) {
                 let block_config = blocks.get_config(&block_id);
                 if let Some(drag) = block_config.drag() {
-                    return Some(drag.max_element() as f32);
+                    return Some(drag as f32);
                 }
             }
 
