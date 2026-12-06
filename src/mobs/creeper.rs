@@ -2,7 +2,7 @@ use fmc::{
     audio::{AudioPlayer, Sound},
     items::drop_table::DropTable,
     math::{DQuat, DVec3},
-    models::{AnimationPlayer, Model, ModelColor, Models},
+    models::{Model, ModelColor, Models},
     physics::{Collider, Physics},
     players::Player,
     prelude::*,
@@ -17,8 +17,8 @@ use crate::{
 };
 
 use super::{
-    MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target, Wanderer,
-    pathfinding::PathFinder,
+    MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target,
+    Wanderer, pathfinding::PathFinder,
 };
 
 pub struct CreeperPlugin;
@@ -52,6 +52,7 @@ struct CreeperBundle {
     target: Target,
     mob_head: MobHead,
     wanderer: Wanderer,
+    animations: MobAnimations,
 }
 
 impl Default for CreeperBundle {
@@ -73,6 +74,7 @@ impl Default for CreeperBundle {
                 std::f32::consts::FRAC_PI_8,
             ),
             wanderer: Wanderer::new(2.0, 4.0),
+            animations: MobAnimations::new("idle", "walk", 1.0),
         }
     }
 }
@@ -87,20 +89,8 @@ fn setup(
     let model = models.get_config_by_name("creeper").unwrap();
     let model_id = model.id;
 
-    let move_animation = model.animations["walk"];
-    let idle_animation = model.animations["idle"];
-
     let spawn_function = move |commands: &mut EntityCommands| {
-        let mut animation_player = AnimationPlayer::default();
-        animation_player.set_move_animation(Some(move_animation));
-        animation_player.set_idle_animation(Some(idle_animation));
-        animation_player.set_transition_time(1.0);
-
-        commands.insert((
-            CreeperBundle::default(),
-            Model::Asset(model_id),
-            animation_player,
-        ));
+        commands.insert((CreeperBundle::default(), Model::Asset(model_id)));
     };
 
     let sounds = MobSoundCollection {
@@ -221,7 +211,8 @@ fn actions(
 
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
-const JUMP_VELOCITY: f64 = 9.0;
+const JUMP_VELOCITY: f64 = 9.6;
+const WALKING_SPEED: f64 = 2.0;
 
 fn follow_path(
     time: Res<Time>,
@@ -275,14 +266,7 @@ fn follow_path(
             physics.velocity.y = JUMP_VELOCITY;
         }
 
-        let mut acceleration = 20.0;
-
-        if !physics.is_grounded() {
-            acceleration *= 0.1;
-        }
-
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.acceleration.x += direction.x * acceleration;
-        physics.acceleration.z += direction.z * acceleration;
+        physics.accelerate(direction, WALKING_SPEED);
     }
 }

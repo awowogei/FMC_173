@@ -5,7 +5,7 @@ use fmc::{
     blocks::BlockPosition,
     items::drop_table::DropTable,
     math::{DQuat, DVec2, DVec3},
-    models::{Model, ModelColor, Models},
+    models::{AnimationPlayer, Model, ModelColor, ModelSystems, Models},
     networking::Server,
     physics::{Collider, Physics},
     players::{Camera, Player},
@@ -29,7 +29,6 @@ use crate::{
 
 pub mod cow;
 pub mod creeper;
-pub mod duck;
 mod pathfinding;
 pub mod skeleton;
 pub mod spider;
@@ -41,7 +40,6 @@ impl Plugin for MobsPlugin {
         app.insert_resource(Mobs::default())
             .insert_resource(RandomMobs::default())
             .add_message::<MobDamageEvent>()
-            .add_plugins(duck::DuckPlugin)
             .add_plugins(zombie::ZombiePlugin)
             .add_plugins(skeleton::SkeletonPlugin)
             .add_plugins(cow::CowPlugin)
@@ -61,7 +59,8 @@ impl Plugin for MobsPlugin {
                     wander,
                     targeting,
                 ),
-            );
+            )
+            .add_systems(PostUpdate, play_mob_animations.before(ModelSystems));
     }
 }
 
@@ -71,6 +70,79 @@ pub type MobId = usize;
 #[require(Transform)]
 pub struct Mob {
     pub id: MobId,
+}
+
+#[derive(Component)]
+#[require(AnimationPlayer)]
+pub struct MobAnimations {
+    pub idle: &'static str,
+    pub walk: &'static str,
+    pub transition_time: f32,
+    playing: Option<u32>,
+}
+
+impl MobAnimations {
+    pub fn new(idle: &'static str, walk: &'static str, transition_time: f32) -> Self {
+        Self {
+            idle,
+            walk,
+            transition_time,
+            playing: None,
+        }
+    }
+
+    pub fn set(&mut self, idle: &'static str, walk: &'static str, transition_time: f32) {
+        self.idle = idle;
+        self.walk = walk;
+        self.transition_time = transition_time;
+    }
+}
+
+impl Default for MobAnimations {
+    fn default() -> Self {
+        Self::new("idle", "walk", 0.15)
+    }
+}
+
+fn play_mob_animations(
+    models: Res<Models>,
+    mut mobs: Query<
+        (
+            &Model,
+            &pathfinding::PathFinder,
+            &mut MobAnimations,
+            &mut AnimationPlayer,
+        ),
+        Or<(Changed<pathfinding::PathFinder>, Changed<MobAnimations>)>,
+    >,
+) {
+    for (model, path_finder, mut animations, mut animation_player) in mobs.iter_mut() {
+        let Model::Asset(model_id) = model else {
+            continue;
+        };
+
+        let name = if path_finder.has_goal() {
+            animations.walk
+        } else {
+            animations.idle
+        };
+        let animation = models.get_config(model_id).animations[name];
+
+        match animations.playing {
+            Some(playing) if playing == animation => continue,
+            Some(playing) => {
+                animation_player
+                    .play(animation)
+                    .repeat()
+                    .transition(playing, animations.transition_time);
+            }
+            None => {
+                animation_player.play(animation).repeat();
+            }
+        }
+
+        animations.playing = Some(animation);
+    }
 }
 
 pub struct MobConfig {
@@ -483,7 +555,7 @@ fn handle_hand_hits(
                 5
             };
 
-            let horizontal = camera.forward().xz().normalize() * 10.0;
+            let horizontal = camera.forward().xz().normalize() * 5.0;
             physics.velocity = DVec3::new(horizontal.x, 7.0, horizontal.y);
 
             damage_events.write(MobDamageEvent { mob_entity, damage });
@@ -576,8 +648,8 @@ fn damage_mobs(
 
                 while let Some(item_stack) = dropped.pop() {
                     let random_direction = (rng.next_f32() * std::f32::consts::TAU) as f64;
-                    let velocity_x = random_direction.sin() as f64 * 15.0 * rng.next_f32() as f64;
-                    let velocity_z = random_direction.cos() as f64 * 15.0 * rng.next_f32() as f64;
+                    let velocity_x = random_direction.sin() as f64 * 7.5 * rng.next_f32() as f64;
+                    let velocity_z = random_direction.cos() as f64 * 7.5 * rng.next_f32() as f64;
                     let velocity_y = 8.5;
                     commands.spawn((
                         DroppedItem::new(item_stack),

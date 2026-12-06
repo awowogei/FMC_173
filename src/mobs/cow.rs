@@ -5,7 +5,7 @@ use fmc::{
     database::Database,
     items::drop_table::DropTable,
     math::{DQuat, DVec3},
-    models::{AnimationPlayer, Model, Models},
+    models::{Model, Models},
     networking::Server,
     physics::{Collider, Physics},
     players::{Camera, Player},
@@ -25,8 +25,8 @@ use crate::{
 };
 
 use super::{
-    Mob, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs, Wanderer,
-    pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs,
+    Wanderer, pathfinding::PathFinder,
 };
 
 pub struct CowPlugin;
@@ -74,6 +74,7 @@ struct CowBundle {
     collider: Collider,
     hits: HandHits,
     wanderer: Wanderer,
+    animations: MobAnimations,
 }
 
 impl Default for CowBundle {
@@ -97,6 +98,7 @@ impl Default for CowBundle {
             ),
             hits: HandHits::default(),
             wanderer: Wanderer::new(2.0, 5.0),
+            animations: MobAnimations::default(),
         }
     }
 }
@@ -126,19 +128,10 @@ fn setup(
     let model = models.get_config_by_name("cow").unwrap();
     let cow_id = model.id;
 
-    let move_animation = model.animations["walk"];
-    let idle_animation = model.animations["idle"];
-
     let spawn_function = move |commands: &mut EntityCommands| {
-        let mut animation_player = AnimationPlayer::default();
-        animation_player.set_move_animation(Some(move_animation));
-        animation_player.set_idle_animation(Some(idle_animation));
-        animation_player.set_transition_time(0.15);
-
         commands.insert((
             CowBundle::default(),
             Model::Asset(cow_id),
-            animation_player,
             MobHead::new(
                 Cow::EYES,
                 std::f32::consts::FRAC_PI_8,
@@ -166,8 +159,8 @@ fn setup(
 
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
-const JUMP_VELOCITY: f64 = 9.0;
-const WALKING_ACCELERATION: f64 = 30.0;
+const JUMP_VELOCITY: f64 = 9.6;
+const WALKING_SPEED: f64 = 3.0;
 
 fn follow_path(
     time: Res<Time>,
@@ -206,12 +199,6 @@ fn follow_path(
             physics.velocity.y = JUMP_VELOCITY;
         }
 
-        let mut acceleration = WALKING_ACCELERATION;
-
-        if !physics.is_grounded() {
-            acceleration *= 0.1;
-        }
-
         // if let Some(goal) = path_finder.goal() {
         //     let mut goal = goal.as_dvec3();
         //     // Keep the head level
@@ -222,6 +209,6 @@ fn follow_path(
         // }
 
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.acceleration += transform.forward() * acceleration;
+        physics.accelerate(transform.forward(), WALKING_SPEED);
     }
 }

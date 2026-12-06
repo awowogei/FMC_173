@@ -1,7 +1,7 @@
 use fmc::{
     items::drop_table::DropTable,
     math::{DQuat, DVec3},
-    models::{AnimationPlayer, Model, Models},
+    models::{Model, Models},
     physics::{Collider, Physics, shapes::Aabb},
     players::Player,
     prelude::*,
@@ -16,8 +16,8 @@ use crate::{
 };
 
 use super::{
-    Mob, MobConfig, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target, Wanderer,
-    pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target,
+    Wanderer, pathfinding::PathFinder,
 };
 
 pub struct SpiderPlugin;
@@ -61,6 +61,7 @@ struct SpiderBundle {
     collider: Collider,
     hits: HandHits,
     target: Target,
+    animations: MobAnimations,
 }
 
 impl Default for SpiderBundle {
@@ -73,6 +74,7 @@ impl Default for SpiderBundle {
             collider: Spider::COLLIDER,
             hits: HandHits::default(),
             target: Target::default(),
+            animations: MobAnimations::default(),
         }
     }
 }
@@ -87,20 +89,8 @@ fn setup(
     let model = models.get_config_by_name("spider").unwrap();
     let model_id = model.id;
 
-    let move_animation = model.animations["walk"];
-    let idle_animation = model.animations["idle"];
-
     let spawn_function = move |commands: &mut EntityCommands| {
-        let mut animation_player = AnimationPlayer::default();
-        animation_player.set_move_animation(Some(move_animation));
-        animation_player.set_idle_animation(Some(idle_animation));
-        animation_player.set_transition_time(0.15);
-
-        commands.insert((
-            SpiderBundle::default(),
-            Model::Asset(model_id),
-            animation_player,
-        ));
+        commands.insert((SpiderBundle::default(), Model::Asset(model_id)));
     };
 
     let sounds = MobSoundCollection {
@@ -233,7 +223,8 @@ fn actions(
 
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
-const JUMP_VELOCITY: f64 = 9.0;
+const JUMP_VELOCITY: f64 = 9.6;
+const WALKING_SPEED: f64 = 3.0;
 
 fn follow_path(
     time: Res<Time>,
@@ -299,14 +290,7 @@ fn follow_path(
             // }
         }
 
-        let mut acceleration = 30.0;
-
-        if !physics.is_grounded() {
-            acceleration *= 0.1;
-        }
-
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.acceleration.x += direction.x * acceleration;
-        physics.acceleration.z += direction.z * acceleration;
+        physics.accelerate(direction, WALKING_SPEED);
     }
 }

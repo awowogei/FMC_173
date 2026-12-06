@@ -3,7 +3,7 @@ use fmc::{
     database::Database,
     items::drop_table::DropTable,
     math::{DQuat, DVec3},
-    models::{AnimationPlayer, Model, Models},
+    models::{Model, Models},
     physics::{Collider, Physics},
     players::{Camera, Player},
     prelude::*,
@@ -18,7 +18,7 @@ use crate::{
 };
 
 use super::{
-    Mob, MobConfig, MobHealth, MobSoundCollection, Mobs, RandomMobs, Wanderer,
+    Mob, MobAnimations, MobConfig, MobHealth, MobSoundCollection, Mobs, RandomMobs, Wanderer,
     pathfinding::PathFinder,
 };
 
@@ -52,6 +52,7 @@ struct ZombieBundle {
     collider: Collider,
     hits: HandHits,
     wanderer: Wanderer,
+    animations: MobAnimations,
 }
 
 impl Default for ZombieBundle {
@@ -75,6 +76,7 @@ impl Default for ZombieBundle {
             ),
             hits: HandHits::default(),
             wanderer: Wanderer::new(0.0, 1.0),
+            animations: MobAnimations::new("idle", "wander", 1.0),
         }
     }
 }
@@ -104,20 +106,8 @@ fn setup(
     let zombie_model = models.get_config_by_name("zombie").unwrap();
     let zombie_id = zombie_model.id;
 
-    let move_animation = zombie_model.animations["wander"];
-    let idle_animation = zombie_model.animations["idle"];
-
     let spawn_zombie = move |commands: &mut EntityCommands| {
-        let mut animation_player = AnimationPlayer::default();
-        animation_player.set_move_animation(Some(move_animation));
-        animation_player.set_idle_animation(Some(idle_animation));
-        animation_player.set_transition_time(1.0);
-
-        commands.insert((
-            ZombieBundle::default(),
-            Model::Asset(zombie_id),
-            animation_player,
-        ));
+        commands.insert((ZombieBundle::default(), Model::Asset(zombie_id)));
     };
 
     let sounds = MobSoundCollection {
@@ -146,25 +136,18 @@ fn setup(
 fn hunt_player(
     world_map: Res<WorldMap>,
     blocks: Res<Blocks>,
-    models: Res<Models>,
     players: Query<(Entity, &GameMode, &GlobalTransform, &Camera), With<Player>>,
     mut zombies: Query<(
         &mut Zombie,
         &mut PathFinder,
-        &mut AnimationPlayer,
+        &mut MobAnimations,
         &HandHits,
         &GlobalTransform,
         &Visibility,
     )>,
 ) {
-    for (
-        mut zombie,
-        mut path_finder,
-        mut animation_player,
-        hand_hits,
-        zombie_transform,
-        visibility,
-    ) in zombies.iter_mut()
+    for (mut zombie, mut path_finder, mut animations, hand_hits, zombie_transform, visibility) in
+        zombies.iter_mut()
     {
         if !visibility.is_visible() {
             continue;
@@ -217,14 +200,10 @@ fn hunt_player(
             }
         }
 
-        let zombie_model = models.get_config_by_name("zombie").unwrap();
-
         let Ok((_, game_mode, player_transform, _)) = players.get(zombie.target.unwrap()) else {
             // Player might disconnect
             zombie.set_target(None);
-            animation_player.set_transition_time(1.0);
-            animation_player.set_move_animation(Some(zombie_model.animations["wander"]));
-            animation_player.set_idle_animation(Some(zombie_model.animations["idle"]));
+            animations.set("idle", "wander", 1.0);
             continue;
         };
 
@@ -236,18 +215,16 @@ fn hunt_player(
         {
             // Lose interest
             zombie.set_target(None);
-            animation_player.set_transition_time(1.0);
-            animation_player.set_move_animation(Some(zombie_model.animations["wander"]));
-            animation_player.set_idle_animation(Some(zombie_model.animations["idle"]));
+            animations.set("idle", "wander", 1.0);
             continue;
         }
 
-        // noop on consecutive iterations where the target is set.
         // Move slowly into the hunt animation so it looks like the zombie slowly notices the player
-        animation_player.set_transition_time(1.0);
-        animation_player.set_move_animation(Some(zombie_model.animations["hunt"]));
-        animation_player.set_idle_animation(Some(zombie_model.animations["hunt_idle"]));
-        animation_player.set_transition_time(0.2);
+        if animations.walk != "hunt" {
+            animations.set("hunt_idle", "hunt", 1.0);
+        } else if animations.transition_time != 0.2 {
+            animations.transition_time = 0.2;
+        }
 
         path_finder.find_path(
             &world_map,
@@ -260,9 +237,9 @@ fn hunt_player(
 
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
-const JUMP_VELOCITY: f64 = 9.0;
-const HUNTING_ACCELERATION: f64 = 30.0;
-const WANDER_ACCELERATION: f64 = 10.0;
+const JUMP_VELOCITY: f64 = 9.6;
+const HUNTING_SPEED: f64 = 3.0;
+const WANDER_SPEED: f64 = 1.0;
 
 fn follow_path(
     time: Res<Time>,
@@ -304,19 +281,14 @@ fn follow_path(
             physics.velocity.y = JUMP_VELOCITY;
         }
 
-        let mut acceleration = if zombie.target.is_some() {
-            HUNTING_ACCELERATION
+        let speed = if zombie.target.is_some() {
+            HUNTING_SPEED
         } else {
-            WANDER_ACCELERATION
+            WANDER_SPEED
         };
 
-        if !physics.is_grounded() {
-            acceleration *= 0.1;
-        }
-
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.acceleration.x += direction.x * acceleration;
-        physics.acceleration.z += direction.z * acceleration;
+        physics.accelerate(direction, speed);
     }
 }
 
