@@ -162,9 +162,6 @@ impl fmc::Plugin for MovementPlugin {
         self.properties.last_jump += self.delta_time;
         self.properties.last_spacebar += self.delta_time;
         let keyboard = fmc::get_keyboard();
-        if keyboard.just_pressed(fmc::Key::P) {
-            panic!("test crash");
-        }
         self.toggle_flight(&keyboard);
         match self.properties.game_mode {
             GameMode::Spectator => {
@@ -598,6 +595,16 @@ impl MovementPlugin {
         let position = fmc::get_player_position();
         let delta_time = Vec3::splat(self.delta_time);
 
+        if self.properties.velocity.x != 0.0 {
+            self.properties.grounded.x = 0.0;
+        }
+        if self.properties.velocity.y != 0.0 {
+            self.properties.grounded.y = 0.0;
+        }
+        if self.properties.velocity.z != 0.0 {
+            self.properties.grounded.z = 0.0;
+        }
+
         self.properties.apply_acceleration(self.delta_time);
 
         if self.properties.crouching && self.properties.is_grounded() {
@@ -610,16 +617,6 @@ impl MovementPlugin {
         }
 
         self.properties.climbing.contact = false;
-
-        if self.properties.velocity.x != 0.0 {
-            self.properties.grounded.x = 0.0;
-        }
-        if self.properties.velocity.y != 0.0 {
-            self.properties.grounded.y = 0.0;
-        }
-        if self.properties.velocity.z != 0.0 {
-            self.properties.grounded.z = 0.0;
-        }
 
         self.properties.friction = Vec3::ZERO;
         self.properties.drag = 0.0;
