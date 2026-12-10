@@ -5,6 +5,9 @@
     "material": "transparent",
     "hardness": 0,
     "blast_resistance": 0,
+    "drop": {
+        "item": "wheat_seeds"
+    },
     "light_attenuation": 1,
     "hitbox": {
         "min": [0, 0, 0],

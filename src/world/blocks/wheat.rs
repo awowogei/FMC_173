@@ -1,8 +1,7 @@
 use fmc::{
-    blocks::{BlockData, BlockPosition, BlockSpawnFunctions},
-    ecs::system::EntityCommands,
+    blocks::BlockId,
     prelude::*,
-    world::BlockUpdate,
+    world::{BlockUpdate, ScheduledTick, TickSchedule},
 };
 
 use super::Blocks;
@@ -14,108 +13,40 @@ impl Plugin for WheatPlugin {
     }
 }
 
-#[derive(Component)]
-struct Wheat {
-    stage: u8,
-    grow_timer: Timer,
-}
+#[derive(Resource)]
+struct WheatStages([BlockId; 8]);
 
-impl Default for Wheat {
-    fn default() -> Self {
-        Self {
-            stage: 0,
-            grow_timer: Timer::from_seconds(1.0, TimerMode::Repeating),
-        }
+impl WheatStages {
+    fn next(&self, block_id: BlockId) -> Option<BlockId> {
+        let stage = self.0.iter().position(|stage_id| *stage_id == block_id)?;
+        self.0.get(stage + 1).copied()
     }
 }
 
-fn setup(blocks: Res<Blocks>, mut spawn_functions: ResMut<BlockSpawnFunctions>) {
-    spawn_functions.set(blocks.get_id("wheat_0"), spawn_wheat_0);
-    spawn_functions.set(blocks.get_id("wheat_1"), spawn_wheat_1);
-    spawn_functions.set(blocks.get_id("wheat_2"), spawn_wheat_2);
-    spawn_functions.set(blocks.get_id("wheat_3"), spawn_wheat_3);
-    spawn_functions.set(blocks.get_id("wheat_4"), spawn_wheat_4);
-    spawn_functions.set(blocks.get_id("wheat_5"), spawn_wheat_5);
-    spawn_functions.set(blocks.get_id("wheat_6"), spawn_wheat_6);
+fn setup(mut commands: Commands, blocks: Res<Blocks>, mut tick_schedule: ResMut<TickSchedule>) {
+    let stages: [BlockId; 8] =
+        std::array::from_fn(|stage| blocks.get_id(&format!("wheat_{stage}")));
+
+    for block_id in &stages[..7] {
+        tick_schedule.tick_on_repeat(*block_id, 60.0, 180.0);
+    }
+
+    commands.insert_resource(WheatStages(stages));
 }
 
-fn spawn_wheat_0(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 0,
-        ..default()
-    });
-}
-fn spawn_wheat_1(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 1,
-        ..default()
-    });
-}
-fn spawn_wheat_2(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 2,
-        ..default()
-    });
-}
-fn spawn_wheat_3(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 3,
-        ..default()
-    });
-}
-fn spawn_wheat_4(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 4,
-        ..default()
-    });
-}
-fn spawn_wheat_5(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 5,
-        ..default()
-    });
-}
-fn spawn_wheat_6(commands: &mut EntityCommands, _block_data: Option<&BlockData>) {
-    commands.insert(Wheat {
-        stage: 6,
-        ..default()
-    });
-}
-
-// TODO: Make 'tick' increment randomly.
-// TODO: Only run this function at daytime?
 fn grow(
-    time: Res<Time>,
-    blocks: Res<Blocks>,
-    mut growing: Query<(&mut Wheat, &BlockPosition)>,
+    stages: Res<WheatStages>,
+    mut ticks: MessageReader<ScheduledTick>,
     mut block_update_writer: MessageWriter<BlockUpdate>,
 ) {
-    for (mut wheat, block_position) in growing.iter_mut() {
-        if wheat.stage == 6 {
+    for tick in ticks.read() {
+        let Some(next_stage) = stages.next(tick.block_id) else {
             continue;
-        }
-
-        wheat.grow_timer.tick(time.delta());
-        if !wheat.grow_timer.just_finished() {
-            continue;
-        }
-
-        wheat.stage += 1;
-
-        let block_id = match wheat.stage {
-            0 => blocks.get_id("wheat_1"),
-            1 => blocks.get_id("wheat_2"),
-            2 => blocks.get_id("wheat_3"),
-            3 => blocks.get_id("wheat_4"),
-            4 => blocks.get_id("wheat_5"),
-            5 => blocks.get_id("wheat_6"),
-            6 => blocks.get_id("wheat_7"),
-            _ => unreachable!(),
         };
 
         block_update_writer.write(BlockUpdate::Swap {
-            position: *block_position,
-            block_id,
+            position: tick.position,
+            block_id: next_stage,
             block_state: None,
         });
     }
