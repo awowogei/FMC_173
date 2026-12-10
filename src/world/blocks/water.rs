@@ -4,8 +4,12 @@ use std::{
 };
 
 use fmc::{
+    audio::{AudioPlayer, Sound},
     blocks::{BlockFace, BlockId, BlockPosition, BlockRotation, BlockState},
+    contact::{BlockContact, BlockContactRegistry, ContactKind, ContactSystems},
+    particles::{ParticleEffect, ParticleSpawner},
     prelude::*,
+    random::Rng,
     world::{BlockUpdate, ChangedBlockEvent},
 };
 
@@ -38,8 +42,42 @@ impl Plugin for WaterPlugin {
             std::time::Duration::from_millis(500),
             TimerMode::Repeating,
         )))
+        .add_block_contact::<Water>()
         .add_systems(Startup, setup)
-        .add_systems(Update, update_water);
+        .add_systems(Update, (update_water, bubbles.after(ContactSystems)));
+    }
+}
+
+fn bubbles(
+    audio: AudioPlayer,
+    particles: ParticleSpawner,
+    transforms: Query<&Transform>,
+    mut contacts: MessageReader<BlockContact<Water>>,
+    mut rng: Local<Rng>,
+) {
+    for contact in contacts.read() {
+        if contact.kind != ContactKind::Enter {
+            continue;
+        }
+
+        let Ok(transform) = transforms.get(contact.entity) else {
+            continue;
+        };
+
+        particles.spawn(
+            ParticleEffect::new("bubble", "particles/bubble.png"),
+            Transform::from_translation(transform.translation),
+        );
+
+        if contact.velocity.y < -1.5 {
+            let impact = ((-contact.velocity.y as f32 - 1.5) / 18.5).min(1.0);
+            audio.play_at(
+                transform.translation,
+                Sound::new("splash.ogg")
+                    .with_volume(0.2 + 0.8 * impact)
+                    .with_speed(0.8 + 0.2 * rng.next_f32()),
+            );
+        }
     }
 }
 
@@ -311,7 +349,11 @@ const MAX_HEIGHT: u8 = 10;
 const MAX_LEVEL: u8 = 8;
 const MAX_DROP: u8 = 5;
 
-fn setup(mut commands: Commands, blocks: Res<Blocks>) {
+fn setup(
+    mut commands: Commands,
+    blocks: Res<Blocks>,
+    mut contact_registry: ResMut<BlockContactRegistry>,
+) {
     // Since generated water is "source" water, we'd have to store block state for each generated water
     // block. To avoid this we store two unique blocks that translate to a water level, but not the
     // other way around, so that ocean water is never re-derived, when it's been replaced it's gone
@@ -330,9 +372,13 @@ fn setup(mut commands: Commands, blocks: Res<Blocks>) {
         .block_to_water
         .insert((ocean_bottom, None), [10 * 2; 4]);
 
+    contact_registry.register::<Water>(ocean_top);
+    contact_registry.register::<Water>(ocean_bottom);
+
     for (block_name, block_id) in blocks.ids() {
         if let Some((corners, flowing)) = WaterBlock::parse(block_name) {
             water.add(*block_id, corners, flowing);
+            contact_registry.register::<Water>(*block_id);
         }
     }
 

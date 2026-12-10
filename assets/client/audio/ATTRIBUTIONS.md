@@ -59,3 +59,7 @@ Used for arrow hit
 [bow02.wav](https://freesound.org/people/Erdie/sounds/65734/) by Erdie
 LICENSED UNDER [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 Used for bow
+
+SPLASH.wav by petenice
+LICENSED UNDER [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Used for water splash

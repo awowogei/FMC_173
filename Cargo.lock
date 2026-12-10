@@ -712,7 +712,7 @@ dependencies = [
 [[package]]
 name = "fmc"
 version = "0.0.5"
-source = "git+https://github.com/formulaicgame/fmc#77711004b0455b5bcfec75e822d1e6c2ed2cda05"
+source = "git+https://github.com/formulaicgame/fmc#33750910aa9fcb73032695ad8b14b41e5897cccd"
 dependencies = [
  "bevy_app",
  "bevy_derive",
@@ -778,7 +778,7 @@ dependencies = [
 [[package]]
 name = "fmc_protocol"
 version = "0.1.3"
-source = "git+https://github.com/formulaicgame/fmc#77711004b0455b5bcfec75e822d1e6c2ed2cda05"
+source = "git+https://github.com/formulaicgame/fmc#33750910aa9fcb73032695ad8b14b41e5897cccd"
 dependencies = [
  "bevy_ecs",
  "bincode",
@@ -790,7 +790,7 @@ dependencies = [
 [[package]]
 name = "fmc_protocol_derive"
 version = "0.1.0"
-source = "git+https://github.com/formulaicgame/fmc#77711004b0455b5bcfec75e822d1e6c2ed2cda05"
+source = "git+https://github.com/formulaicgame/fmc#33750910aa9fcb73032695ad8b14b41e5897cccd"
 dependencies = [
  "quote",
  "syn 1.0.109",
