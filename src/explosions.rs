@@ -195,13 +195,18 @@ fn explode(
                         block_data: None,
                     });
 
-                    if rng.next_f32() < 0.3
-                        && let Some(item_stack) = block_config.drop(None, &mut rng)
-                    {
-                        commands.spawn((
-                            DroppedItem::new(item_stack),
-                            Transform::from_translation(position.as_dvec3() + DVec3::splat(0.5)),
-                        ));
+                    if rng.next_f32() < 0.3 {
+                        for drop_table in block_config.drop_tables(None) {
+                            let Some(item_stack) = drop_table.drop(&mut rng) else {
+                                continue;
+                            };
+                            commands.spawn((
+                                DroppedItem::new(item_stack),
+                                Transform::from_translation(
+                                    position.as_dvec3() + DVec3::splat(0.5),
+                                ),
+                            ));
+                        }
                     }
                 }
             }

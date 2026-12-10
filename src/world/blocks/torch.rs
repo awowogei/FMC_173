@@ -55,14 +55,16 @@ fn fragile_break(
                     });
 
                     let block_config = blocks.get_config(&torch_id);
-                    let Some(item_stack) = block_config.drop(None, &mut rng) else {
-                        continue;
-                    };
+                    for drop_table in block_config.drop_tables(None) {
+                        let Some(item_stack) = drop_table.drop(&mut rng) else {
+                            continue;
+                        };
 
-                    commands.spawn((
-                        DroppedItem::new(item_stack),
-                        Transform::from_translation(position.as_dvec3() + DVec3::splat(0.5)),
-                    ));
+                        commands.spawn((
+                            DroppedItem::new(item_stack),
+                            Transform::from_translation(position.as_dvec3() + DVec3::splat(0.5)),
+                        ));
+                    }
                 }
             }
         }

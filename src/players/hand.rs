@@ -351,7 +351,10 @@ fn block_mining(
             });
 
             let tool_config = mined.tool.map(|id| items.get_config(&id));
-            if let Some(item_stack) = block_config.drop(tool_config, rng) {
+            for drop_table in block_config.drop_tables(tool_config) {
+                let Some(item_stack) = drop_table.drop(rng) else {
+                    continue;
+                };
                 commands.spawn((
                     DroppedItem::new(item_stack),
                     Transform::from_translation(position),

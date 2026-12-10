@@ -6,10 +6,7 @@ use fmc::{
         BLOCK_CONFIG_PATH, BLOCK_MATERIAL_PATH, BlockConfigEvent, BlockFace, BlockId,
         BlockPlacement, BlockQuad, BlockRegistry,
     },
-    items::{
-        ItemStack,
-        drop_table::{DropTable, DropTableJson},
-    },
+    items::drop_table::{DropTable, DropTableJson},
     math::DVec3,
     models::{ModelAssetId, Models},
     physics::{Collider, Friction},
@@ -94,7 +91,7 @@ fn load_blocks(
         };
 
         let drop = json.drop.map(|drop| {
-            let table = match &drop.output {
+            let tables = match &drop.output {
                 BlockDropOutputJson::Item(name) => {
                     let Some(item) = items.get_id(name) else {
                         panic!(
@@ -102,19 +99,22 @@ fn load_blocks(
                             &event.name, BLOCK_CONFIG_PATH, name
                         );
                     };
-                    DropTable::new(1.0, &[(item, 1.0, 1, 1)]).unwrap()
+                    vec![DropTable::new(1.0, &[(item, 1.0, 1, 1)]).unwrap()]
                 }
-                BlockDropOutputJson::Table(table_json) => match DropTable::from_json(table_json) {
-                    Ok(t) => t,
-                    Err(e) => panic!(
-                        "Failed to read 'drop' field for block '{}' under {}\nError: {}",
-                        &event.name, BLOCK_CONFIG_PATH, e
-                    ),
-                },
+                BlockDropOutputJson::Tables(table_jsons) => table_jsons
+                    .iter()
+                    .map(|table_json| match DropTable::from_json(table_json) {
+                        Ok(t) => t,
+                        Err(e) => panic!(
+                            "Failed to read 'drop' field for block '{}' under {}\nError: {}",
+                            &event.name, BLOCK_CONFIG_PATH, e
+                        ),
+                    })
+                    .collect(),
             };
             BlockDrop {
                 requires_tool: drop.requires_tool,
-                table,
+                tables,
             }
         });
 
@@ -332,17 +332,24 @@ impl BlockConfig {
         matches!(self.friction, Friction::Surface { .. })
     }
 
-    pub fn drop(&self, tool: Option<&ItemConfig>, rng: &mut Rng) -> Option<ItemStack> {
-        let block_drop = self.drop.as_ref()?;
+    pub fn drop_tables(&self, tool: Option<&ItemConfig>) -> &[DropTable] {
+        let Some(block_drop) = &self.drop else {
+            return &[];
+        };
 
         if block_drop.requires_tool {
-            let tool_name = &tool?.tool.as_ref()?.name;
+            let Some(tool_name) = tool
+                .and_then(|tool| tool.tool.as_ref())
+                .map(|tool| &tool.name)
+            else {
+                return &[];
+            };
             if !self.tools.contains(tool_name) {
-                return None;
+                return &[];
             }
         }
 
-        block_drop.table.drop(rng)
+        &block_drop.tables
     }
 
     pub fn particle_texture(&self, block_face: BlockFace) -> Option<&str> {
@@ -434,12 +441,12 @@ struct BlockDropJson {
 #[serde(rename_all = "snake_case")]
 enum BlockDropOutputJson {
     Item(String),
-    Table(DropTableJson),
+    Tables(Vec<DropTableJson>),
 }
 
 struct BlockDrop {
     requires_tool: bool,
-    table: DropTable,
+    tables: Vec<DropTable>,
 }
 
 // Paths to textures used by a cube, relative to /textures/
