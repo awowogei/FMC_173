@@ -2,6 +2,11 @@
     "parent": "default_block.json",
     "blast_resistance": 0.2,
     "name": "birch_leaves",
+    "flammable": {
+        "burn_time": 3.0,
+        "spread": 2.0,
+        "burns_into": "air"
+    },
     "material": "birch_leaves",
     "faces": {
         "top": "birch_leaves.png",

@@ -4,7 +4,7 @@ use fmc::{
     assets::AssetSet,
     blocks::{
         BLOCK_CONFIG_PATH, BLOCK_MATERIAL_PATH, BlockConfigEvent, BlockFace, BlockId,
-        BlockPlacement, BlockQuad,
+        BlockPlacement, BlockQuad, BlockRegistry,
     },
     items::{
         ItemStack,
@@ -23,6 +23,7 @@ use crate::items::{ItemConfig, Items};
 mod chest;
 mod crafting_table;
 mod door;
+pub mod fire;
 mod furnace;
 pub mod tnt;
 mod torch;
@@ -45,6 +46,7 @@ impl Plugin for BlocksPlugin {
         .add_plugins(torch::TorchPlugin)
         .add_plugins(water::WaterPlugin)
         .add_plugins(door::DoorPlugin)
+        .add_plugins(fire::FirePlugin)
         .add_plugins(tnt::TntPlugin)
         .add_plugins(wheat::WheatPlugin);
     }
@@ -116,6 +118,23 @@ fn load_blocks(
             }
         });
 
+        let flammable = json.flammable.map(|flammable| {
+            let Some(burns_into) = BlockRegistry::get().get_id(&flammable.burns_into) else {
+                panic!(
+                    "Failed to read 'flammable' field for block '{}' under {}\nError: No block by the name {}",
+                    &event.name, BLOCK_CONFIG_PATH, flammable.burns_into
+                );
+            };
+            Flammable {
+                top: flammable.top,
+                sides: flammable.sides,
+                bottom: flammable.bottom,
+                burn_time: flammable.burn_time,
+                spread: flammable.spread,
+                burns_into,
+            }
+        });
+
         let particle_textures = if let Some(particle_texture) = json.particle_texture {
             Some(BlockFaceTextures {
                 top: particle_texture.clone(),
@@ -167,6 +186,7 @@ fn load_blocks(
             placement: json.placement,
             hardness: json.hardness,
             blast_resistance: json.blast_resistance.unwrap_or(1.0),
+            flammable,
             tools: json.tools,
             drop,
             sound: json.sound,
@@ -274,7 +294,9 @@ pub struct BlockConfig {
     pub model: Option<ModelAssetId>,
     /// The friction of the block's surfaces or its drag.
     pub friction: Friction,
+    /// Density of the block if it is non-solid
     pub density: f64,
+    /// Force block exerts on entities in it if it is non-solid
     pub force: DVec3,
     /// Makes it possible to replace the block by placing another in its position.
     pub replaceable: bool,
@@ -288,6 +310,8 @@ pub struct BlockConfig {
     pub hardness: Option<f32>,
     /// The block's resistance against explosions
     pub blast_resistance: f32,
+    /// Describes how the block burns
+    pub flammable: Option<Flammable>,
     // Which tool categories will break this block faster.
     pub tools: HashSet<String>,
     // Which item(s) the block drops.
@@ -359,6 +383,7 @@ struct BlockConfigJson {
     placement: BlockPlacement,
     hardness: Option<f32>,
     blast_resistance: Option<f32>,
+    flammable: Option<FlammableJson>,
     #[serde(default)]
     tools: HashSet<String>,
     drop: Option<BlockDropJson>,
@@ -366,6 +391,35 @@ struct BlockConfigJson {
     particle_texture: Option<String>,
     #[serde(default)]
     sound: Sounds,
+}
+
+#[derive(Deserialize)]
+struct FlammableJson {
+    #[serde(default = "FlammableJson::default_true")]
+    top: bool,
+    #[serde(default = "FlammableJson::default_true")]
+    sides: bool,
+    #[serde(default = "FlammableJson::default_true")]
+    bottom: bool,
+    burn_time: Option<f32>,
+    #[serde(default)]
+    spread: f32,
+    burns_into: String,
+}
+
+impl FlammableJson {
+    fn default_true() -> bool {
+        true
+    }
+}
+
+pub struct Flammable {
+    pub top: bool,
+    pub sides: bool,
+    pub bottom: bool,
+    pub burn_time: Option<f32>,
+    pub spread: f32,
+    pub burns_into: BlockId,
 }
 
 #[derive(Deserialize)]

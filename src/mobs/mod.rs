@@ -3,6 +3,7 @@ use std::{f32::consts::FRAC_PI_2, ops::Mul, time::Duration};
 use fmc::{
     audio::{AudioPlayer, Sound},
     blocks::BlockPosition,
+    contact::Contact,
     items::drop_table::DropTable,
     math::{DQuat, DVec2, DVec3},
     models::{AnimationPlayer, Model, ModelColor, ModelSystems, Models},
@@ -67,7 +68,7 @@ impl Plugin for MobsPlugin {
 pub type MobId = usize;
 
 #[derive(Component)]
-#[require(Transform)]
+#[require(Transform, Contact)]
 pub struct Mob {
     pub id: MobId,
 }
@@ -629,7 +630,7 @@ fn damage_mobs(
             continue;
         };
 
-        if health.is_invincible() {
+        if health.is_dead() || health.is_invincible() {
             continue;
         }
 

@@ -114,7 +114,7 @@ fn use_water_bucket(
         let position = if blocks.get_config(block_id).replaceable {
             *block_position
         } else {
-            let adjacent = block_face.shift_position(*block_position);
+            let adjacent = *block_position + block_face.offset();
             let Some(adjacent_id) = world_map.get_block(adjacent) else {
                 continue;
             };

@@ -1,0 +1,6 @@
+{
+    "type": "block",
+    "transparency": "mask",
+    "double_sided": true,
+    "animation_frames": 32
+}

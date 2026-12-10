@@ -8,7 +8,7 @@ use fmc::{
     math::DVec3,
     models::{AnimationPlayer, Model, ModelConfig, Models},
     networking::NetworkMessage,
-    particle_effects::{ParticleEffect, ParticleSpawner},
+    particles::{ParticleEffect, ParticleSpawner},
     physics::{Collider, GRAVITY, shapes::Aabb},
     players::{Camera, Player, Target, Targets},
     prelude::*,
@@ -271,17 +271,16 @@ fn block_mining(
 
             if let Some(texture) = block_config.particle_texture(block_face) {
                 // Need to offset so the particle's aabb won't be inside the block
-                let block_face_offset = block_face
-                    .shift_position(BlockPosition::default())
-                    .as_dvec3()
-                    * 0.15;
+                let block_face_offset = block_face.offset().as_dvec3() * 0.15;
 
                 particles.spawn(
-                    hit_position + block_face_offset,
                     ParticleEffect::new("block_hit", texture)
-                        // TODO: Silly quat conversion
-                        .with_rotation(block_face.to_quat().as_quat())
                         .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
+                    Transform {
+                        translation: hit_position + block_face_offset,
+                        rotation: block_face.to_quat(),
+                        ..default()
+                    },
                 );
             }
 
@@ -327,9 +326,9 @@ fn block_mining(
 
             if let Some(texture) = block_config.particle_texture(BlockFace::Bottom) {
                 particles.spawn(
-                    position,
                     ParticleEffect::new("block_break", texture)
                         .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
+                    Transform::from_translation(position),
                 );
             }
 
@@ -955,11 +954,11 @@ fn block_placement(
         // Some blocks, like grass, can be replaced instead of placing the new
         // block adjacently to it.
         block_position
-    } else if let Some(block_id) = world_map.get_block(block_face.shift_position(block_position)) {
+    } else if let Some(block_id) = world_map.get_block(block_position + block_face.offset()) {
         if !blocks.get_config(&block_id).replaceable {
             return None;
         }
-        block_face.shift_position(block_position)
+        block_position + block_face.offset()
     } else {
         return None;
     };

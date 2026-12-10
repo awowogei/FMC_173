@@ -1,0 +1,9 @@
+{
+    "parent": "default_non_solid_block.json",
+    "material": "fire",
+    "light": 15,
+    "light_attenuation": 0,
+    "replaceable": true,
+    "hardness": 0,
+    "blast_resistance": 0
+}

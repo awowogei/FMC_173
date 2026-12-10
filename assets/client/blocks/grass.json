@@ -1,6 +1,12 @@
 {
     "parent": "default_block.json",
     "name": "grass",
+    "flammable": {
+        "sides": false,
+        "bottom": false,
+        "burn_time": 4.5,
+        "burns_into": "dirt"
+    },
     "faces": {
         "top": "grass_top.png",
         "bottom": "dirt.png",

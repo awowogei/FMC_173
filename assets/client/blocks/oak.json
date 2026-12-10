@@ -1,6 +1,11 @@
 {
     "parent": "default_block.json",
     "name": "oak",
+    "flammable": {
+        "burn_time": 16.0,
+        "spread": 1.0,
+        "burns_into": "air"
+    },
     "faces": {
         "top": "oak_top.png",
         "bottom": "oak_top.png",

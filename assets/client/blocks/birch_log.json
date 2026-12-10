@@ -1,6 +1,11 @@
 {
     "parent": "default_block.json",
     "name": "birch_log",
+    "flammable": {
+        "burn_time": 16.0,
+        "spread": 1.0,
+        "burns_into": "air"
+    },
     "faces": {
         "top": "birch_log_top.png",
         "bottom": "birch_log_top.png",

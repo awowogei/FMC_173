@@ -6,7 +6,7 @@ use fmc::{
 };
 
 use super::{ItemAction, ItemEvents, Items};
-use crate::world::blocks::{Blocks, tnt::TntIgnition};
+use crate::world::blocks::{Blocks, fire::Ignition, tnt::TntIgnition};
 
 pub struct FlintAndSteelPlugin;
 impl Plugin for FlintAndSteelPlugin {
@@ -32,9 +32,11 @@ fn register_flint_and_steel(mut commands: Commands, blocks: Res<Blocks>, items: 
 }
 
 fn use_flint_and_steel(
+    blocks: Res<Blocks>,
     player_query: Query<&Targets, With<Player>>,
     mut flint_and_steel_query: Query<(&mut ItemEvents, &FlintAndSteelConfig), Changed<ItemEvents>>,
-    mut ignite_writer: MessageWriter<TntIgnition>,
+    mut tnt_ignition_writer: MessageWriter<TntIgnition>,
+    mut ignition_writer: MessageWriter<Ignition>,
     mut rng: Local<Rng>,
 ) {
     let Ok((mut events, config)) = flint_and_steel_query.single_mut() else {
@@ -48,19 +50,29 @@ fn use_flint_and_steel(
 
         let targets = player_query.get(event.player_entity).unwrap();
 
-        let Some(Target::Block { block_position, .. }) =
-            targets.get_first_block(|block_id| *block_id == config.tnt)
+        let Some(Target::Block {
+            block_position,
+            block_id,
+            block_face,
+            ..
+        }) = targets.get_first_block(|block_id| blocks.get_config(block_id).is_solid())
         else {
             continue;
         };
 
-        let angle = rng.next_f32() * std::f32::consts::TAU;
-        let velocity = Vec3::new(angle.sin() * 0.5, 4.0, angle.cos() * 0.5);
+        if *block_id == config.tnt {
+            let angle = rng.next_f32() * std::f32::consts::TAU;
+            let velocity = Vec3::new(angle.sin() * 0.5, 4.0, angle.cos() * 0.5);
 
-        ignite_writer.write(TntIgnition {
-            position: *block_position,
-            velocity,
-            fuse: 4.0,
-        });
+            tnt_ignition_writer.write(TntIgnition {
+                position: *block_position,
+                velocity,
+                fuse: 4.0,
+            });
+        } else {
+            ignition_writer.write(Ignition {
+                position: *block_position + block_face.offset(),
+            });
+        }
     }
 }

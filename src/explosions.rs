@@ -2,7 +2,7 @@ use fmc::{
     audio::{AudioPlayer, Sound},
     blocks::BlockPosition,
     math::DVec3,
-    particle_effects::{ParticleEffect, ParticleSpawner},
+    particles::{ParticleEffect, ParticleSpawner},
     prelude::*,
     random::Rng,
     world::{BlockUpdate, WorldMap},
@@ -178,7 +178,7 @@ fn explode(
             if block_id == tnt {
                 ignite_writer.write(TntIgnition {
                     position,
-                    velocity: to_block.normalize_or_zero() * strength.max(0.0) * 5.0,
+                    velocity: to_block.normalize_or_zero() * strength.max(0.0) * 7.5,
                     fuse: 0.5 + rng.next_f32(),
                 });
             } else if block_id != air {
@@ -217,22 +217,22 @@ fn explode(
 
         // White explosion particles
         particles.spawn(
-            explosion.position,
             ParticleEffect::new("explosion_white", "particles/explosion2.png"),
+            Transform::from_translation(explosion.position),
         );
 
         // Gray explosion particles
         particles.spawn(
-            explosion.position,
             ParticleEffect::new("explosion_gray", "particles/explosion2.png")
                 .with_color(Vec4::splat(0.6).with_w(1.0)),
+            Transform::from_translation(explosion.position),
         );
 
         // Black particles
         particles.spawn(
-            explosion.position,
             ParticleEffect::new("explosion_black", "particles/explosion2.png")
                 .with_color(Vec4::splat(0.1).with_w(1.0)),
+            Transform::from_translation(explosion.position),
         );
     }
 }
