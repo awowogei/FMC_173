@@ -970,9 +970,9 @@ fn wander(
                     score += 1
                 };
 
-                // Stay out of caves
+                // Stay out of caves and water
                 if chunk_position.y + y as i32 > 0 {
-                    score += 1;
+                    score += 2;
                 }
 
                 let position = BlockPosition::from(chunk_position)
