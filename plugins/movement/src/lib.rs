@@ -24,12 +24,13 @@ const WALK_SPEED: f32 = 5.0;
 const SWIM_SPEED: f32 = 2.25;
 const PLAYER_DENSITY: f32 = 2.0;
 const PLAYER_HEIGHT: f32 = 1.8;
+const STEP_LENGTH: f32 = 1.8;
 
 type ModelId = u32;
 
 #[derive(Default)]
 struct MovementPlugin {
-    properties: PlayerProperties,
+    state: PlayerState,
     // Caching delta time to reduce interface hits
     delta_time: f32,
     // Because of custom models we have to have unique collision configs for each model.
@@ -37,8 +38,6 @@ struct MovementPlugin {
     block_configs: Vec<CollisionConfig>,
     // state
     camera_offset: Vec3,
-    bob_distance: f32,
-    bob_amplitude: f32,
     velocity_offset: f32,
     crouch_offset: f32,
     moving: bool,
@@ -56,7 +55,7 @@ impl PluginPacket for MovementUpdate {
 }
 
 #[derive(Default)]
-struct PlayerProperties {
+struct PlayerState {
     game_mode: GameMode,
     acceleration: Vec3,
     velocity: Vec3,
@@ -72,6 +71,11 @@ struct PlayerProperties {
     submerged: f32,
     force: Vec3,
     crouching: bool,
+    step_distance: f32,
+    bob_amplitude: f32,
+    was_walking: bool,
+    last_step_sound: usize,
+    rng: Rng,
 }
 
 #[derive(Default)]
@@ -81,9 +85,27 @@ struct ClimbingState {
     facing: Option<Vec3>,
 }
 
-impl PlayerProperties {
+#[derive(Default)]
+struct Rng {
+    seed: u64,
+}
+
+impl Rng {
+    fn next_u32(&mut self) -> u32 {
+        let seed = self.seed.wrapping_add(0x2d35_8dcc_aa6c_78a5);
+        self.seed = seed;
+        let t = u128::from(seed) * u128::from(seed ^ 0x8bb8_4b93_962e_acc9);
+        ((t as u64) ^ (t >> 64) as u64) as u32
+    }
+}
+
+impl PlayerState {
     fn is_grounded(&self) -> bool {
         self.grounded.y == -1.0
+    }
+
+    fn is_walking(&self) -> bool {
+        self.is_grounded() && !self.is_flying && !self.climbing.active
     }
 
     fn against_wall(&self, direction: Vec3) -> bool {
@@ -159,17 +181,17 @@ impl fmc::Plugin for MovementPlugin {
             return;
         }
         self.delta_time = fmc::delta_time();
-        self.properties.last_jump += self.delta_time;
-        self.properties.last_spacebar += self.delta_time;
+        self.state.last_jump += self.delta_time;
+        self.state.last_spacebar += self.delta_time;
         let keyboard = fmc::get_keyboard();
         self.toggle_flight(&keyboard);
-        match self.properties.game_mode {
+        match self.state.game_mode {
             GameMode::Spectator => {
                 self.flight_controller(&keyboard);
                 self.no_collision();
             }
             GameMode::Creative => {
-                if self.properties.is_flying {
+                if self.state.is_flying {
                     self.flight_controller(&keyboard);
                 } else {
                     self.walking_controller(&keyboard);
@@ -181,6 +203,7 @@ impl fmc::Plugin for MovementPlugin {
                 self.collision();
             }
         }
+        self.step();
         self.animate_view();
 
         if self.moving != self.sent_moving {
@@ -226,20 +249,20 @@ impl fmc::Plugin for MovementPlugin {
                 });
                 self.initialized = true;
             }
-            Packet::Velocity(velocity) => self.properties.velocity += velocity,
+            Packet::Velocity(velocity) => self.state.velocity += velocity,
             Packet::Models(models) => {
                 self.models.clear();
                 self.models.extend(models);
             }
             Packet::Mode(mode) => match mode {
                 0 => {
-                    self.properties.game_mode = GameMode::Survival;
-                    self.properties.is_flying = false;
+                    self.state.game_mode = GameMode::Survival;
+                    self.state.is_flying = false;
                 }
-                1 => self.properties.game_mode = GameMode::Creative,
+                1 => self.state.game_mode = GameMode::Creative,
                 2 => {
-                    self.properties.game_mode = GameMode::Spectator;
-                    self.properties.is_flying = true;
+                    self.state.game_mode = GameMode::Spectator;
+                    self.state.is_flying = true;
                 }
                 _ => (),
             },
@@ -274,7 +297,6 @@ impl MovementPlugin {
     }
 
     fn bob(&mut self, camera_transform: &Transform) -> (Vec3, Vec3) {
-        const STEP_LENGTH: f32 = 1.7;
         const FULL_SPEED: f32 = 4.0;
         const RESPONSIVENESS: f32 = 6.0;
         const CAMERA_SWAY: f32 = 0.04;
@@ -282,27 +304,21 @@ impl MovementPlugin {
         const HAND_SWAY: f32 = 0.012;
         const HAND_DIP: f32 = 0.009;
 
-        let horizontal_speed = self.properties.velocity.xz().length();
+        let horizontal_speed = self.state.velocity.xz().length();
 
-        let walking = self.properties.is_grounded()
-            && !self.properties.is_flying
-            && !self.properties.climbing.active
-            && self.properties.game_mode != GameMode::Spectator;
-
-        let target_amplitude = if walking {
-            self.bob_distance += horizontal_speed * self.delta_time;
+        let target_amplitude = if self.state.is_walking() {
             (horizontal_speed / FULL_SPEED).min(1.0)
         } else {
             0.0
         };
 
         let blend = 1.0 - (-RESPONSIVENESS * self.delta_time).exp();
-        self.bob_amplitude += (target_amplitude - self.bob_amplitude) * blend;
+        self.state.bob_amplitude += (target_amplitude - self.state.bob_amplitude) * blend;
 
         let camera_forward = camera_transform.forward();
         let right = Vec3::new(-camera_forward.z, 0.0, camera_forward.x).normalize_or_zero();
 
-        let phase = self.bob_distance * std::f32::consts::PI / STEP_LENGTH;
+        let phase = self.state.step_distance * std::f32::consts::PI / STEP_LENGTH;
         let sway = phase.sin();
         let camera_dip = -phase.cos().abs();
         // Rounded peak instead of sharp like the camera's. The hand turns
@@ -310,8 +326,9 @@ impl MovementPlugin {
         let hand_dip = sway.abs() - 1.0;
 
         (
-            (right * sway * CAMERA_SWAY + Vec3::Y * camera_dip * CAMERA_DIP) * self.bob_amplitude,
-            (Vec3::X * sway * HAND_SWAY + Vec3::Y * hand_dip * HAND_DIP) * self.bob_amplitude,
+            (right * sway * CAMERA_SWAY + Vec3::Y * camera_dip * CAMERA_DIP)
+                * self.state.bob_amplitude,
+            (Vec3::X * sway * HAND_SWAY + Vec3::Y * hand_dip * HAND_DIP) * self.state.bob_amplitude,
         )
     }
 
@@ -321,7 +338,7 @@ impl MovementPlugin {
         const CAMERA_OFFSET: f32 = 0.5;
         const HAND_OFFSET: f32 = 0.027;
 
-        let vertical_speed = self.properties.velocity.y;
+        let vertical_speed = self.state.velocity.y;
         let t = (vertical_speed.abs() / MAX_SPEED).min(1.0);
         let eased = 1.0 - (1.0 - t) * (1.0 - t);
         let target = eased * vertical_speed.signum();
@@ -335,11 +352,49 @@ impl MovementPlugin {
         )
     }
 
+    fn step(&mut self) {
+        let walking = self.state.is_walking();
+        let was_walking = std::mem::replace(&mut self.state.was_walking, walking);
+        if !walking {
+            return;
+        }
+
+        if was_walking {
+            let previous_step = (self.state.step_distance / STEP_LENGTH).floor();
+            self.state.step_distance += self.state.velocity.xz().length() * self.delta_time;
+            if (self.state.step_distance / STEP_LENGTH).floor() == previous_step {
+                return;
+            }
+        } else {
+            self.state.step_distance = 0.0;
+        }
+
+        let position = fmc::get_player_position();
+        let block_position = (position - Vec3::Y * 0.05).floor().as_ivec3();
+        let Some(block_id) = fmc::get_block(block_position) else {
+            return;
+        };
+
+        let step_sounds = &self.block_configs[block_id as usize].step_sounds;
+        if step_sounds.is_empty() {
+            return;
+        }
+
+        let mut index = self.state.rng.next_u32() as usize % step_sounds.len();
+        if index == self.state.last_step_sound {
+            index = (index + 1) % step_sounds.len();
+        }
+
+        self.state.last_step_sound = index;
+
+        fmc::play_sound(&step_sounds[index], None, 0.1, 1.0);
+    }
+
     fn crouch_offset(&mut self) -> Vec3 {
         const DROP: f32 = 0.25;
         const RESPONSIVENESS: f32 = 15.0;
 
-        let target = if self.properties.crouching && !self.properties.climbing.active {
+        let target = if self.state.crouching && !self.state.climbing.active {
             -DROP
         } else {
             0.0
@@ -352,17 +407,17 @@ impl MovementPlugin {
     }
 
     fn toggle_flight(&mut self, keyboard: &fmc::Keyboard) {
-        if self.properties.game_mode != GameMode::Creative
+        if self.state.game_mode != GameMode::Creative
             || !keyboard.just_released(fmc::Key::Space)
         {
             return;
         }
 
-        if self.properties.last_spacebar < 0.25 {
-            self.properties.is_flying = !self.properties.is_flying;
-            self.properties.velocity = Vec3::ZERO;
+        if self.state.last_spacebar < 0.25 {
+            self.state.is_flying = !self.state.is_flying;
+            self.state.velocity = Vec3::ZERO;
         }
-        self.properties.last_spacebar = 0.0;
+        self.state.last_spacebar = 0.0;
     }
 
     fn walking_controller(&mut self, keyboard: &fmc::Keyboard) {
@@ -381,14 +436,14 @@ impl MovementPlugin {
                 fmc::Key::A => direction -= sideways,
                 fmc::Key::D => direction += sideways,
                 fmc::Key::Space => {
-                    if self.properties.is_swimming {
+                    if self.state.is_swimming {
                         vertical += 1.0;
-                    } else if !self.properties.climbing.active
-                        && self.properties.is_grounded()
-                        && self.properties.last_jump > JUMP_TIME
+                    } else if !self.state.climbing.active
+                        && self.state.is_grounded()
+                        && self.state.last_jump > JUMP_TIME
                     {
-                        self.properties.last_jump = 0.0;
-                        self.properties.velocity.y = JUMP_VELOCITY;
+                        self.state.last_jump = 0.0;
+                        self.state.velocity.y = JUMP_VELOCITY;
                     }
                 }
                 fmc::Key::ShiftLeft => vertical -= 1.0,
@@ -400,7 +455,7 @@ impl MovementPlugin {
         // many buttons are pressed.
         let direction = direction.normalize_or_zero();
         self.moving = direction != Vec3::ZERO;
-        let properties = &mut self.properties;
+        let properties = &mut self.state;
         properties.crouching = keyboard.pressed(fmc::Key::ShiftLeft);
 
         let pushing_in = properties.climbing.contact
@@ -523,17 +578,17 @@ impl MovementPlugin {
             acceleration *= 2.0;
         }
 
-        self.properties.acceleration = acceleration;
-        self.properties.crouching = false;
+        self.state.acceleration = acceleration;
+        self.state.crouching = false;
     }
 
     fn no_collision(&mut self) {
         let position = fmc::get_player_position();
 
         let factor = (-FLIGHT_DRAG * self.delta_time).exp();
-        self.properties.velocity = self.properties.velocity * factor
-            + self.properties.acceleration * (1.0 - factor) / FLIGHT_DRAG;
-        let new_position = position + self.properties.velocity * self.delta_time;
+        self.state.velocity = self.state.velocity * factor
+            + self.state.acceleration * (1.0 - factor) / FLIGHT_DRAG;
+        let new_position = position + self.state.velocity * self.delta_time;
 
         if position != new_position {
             fmc::set_player_position(new_position);
@@ -595,42 +650,42 @@ impl MovementPlugin {
         let position = fmc::get_player_position();
         let delta_time = Vec3::splat(self.delta_time);
 
-        if self.properties.velocity.x != 0.0 {
-            self.properties.grounded.x = 0.0;
+        if self.state.velocity.x != 0.0 {
+            self.state.grounded.x = 0.0;
         }
-        if self.properties.velocity.y != 0.0 {
-            self.properties.grounded.y = 0.0;
+        if self.state.velocity.y != 0.0 {
+            self.state.grounded.y = 0.0;
         }
-        if self.properties.velocity.z != 0.0 {
-            self.properties.grounded.z = 0.0;
+        if self.state.velocity.z != 0.0 {
+            self.state.grounded.z = 0.0;
         }
 
-        self.properties.apply_acceleration(self.delta_time);
+        self.state.apply_acceleration(self.delta_time);
 
-        if self.properties.crouching && self.properties.is_grounded() {
-            if !self.has_ground(position + Vec3::X * self.properties.velocity.x * self.delta_time) {
-                self.properties.velocity.x = 0.0;
+        if self.state.crouching && self.state.is_grounded() {
+            if !self.has_ground(position + Vec3::X * self.state.velocity.x * self.delta_time) {
+                self.state.velocity.x = 0.0;
             }
-            if !self.has_ground(position + Vec3::Z * self.properties.velocity.z * self.delta_time) {
-                self.properties.velocity.z = 0.0;
+            if !self.has_ground(position + Vec3::Z * self.state.velocity.z * self.delta_time) {
+                self.state.velocity.z = 0.0;
             }
         }
 
-        self.properties.climbing.contact = false;
+        self.state.climbing.contact = false;
 
-        self.properties.friction = Vec3::ZERO;
-        self.properties.drag = 0.0;
-        self.properties.buoyancy = 0.0;
-        self.properties.submerged = 0.0;
+        self.state.friction = Vec3::ZERO;
+        self.state.drag = 0.0;
+        self.state.buoyancy = 0.0;
+        self.state.submerged = 0.0;
 
-        let mut new_position = position + self.properties.velocity * delta_time;
+        let mut new_position = position + self.state.velocity * delta_time;
         let mut move_back = Vec3::ZERO;
         let mut force_sum = Vec3::ZERO;
         let mut force_count = 0;
         let mut climbable_facing = None;
         for velocity in [
-            Vec3::new(0.0, self.properties.velocity.y, 0.0),
-            Vec3::new(self.properties.velocity.x, 0.0, self.properties.velocity.z),
+            Vec3::new(0.0, self.state.velocity.y, 0.0),
+            Vec3::new(self.state.velocity.x, 0.0, self.state.velocity.z),
         ] {
             let pos_after_move = Transform::from_translation(position + velocity * delta_time);
 
@@ -686,9 +741,9 @@ impl MovementPlugin {
 
                 if block_config.climbable {
                     if block_config.drag().is_some() {
-                        self.properties.climbing.active = true;
+                        self.state.climbing.active = true;
                     } else {
-                        self.properties.climbing.contact = true;
+                        self.state.climbing.contact = true;
                     }
                 }
 
@@ -713,7 +768,7 @@ impl MovementPlugin {
                 }
 
                 Self::resolve_conflict(
-                    &mut self.properties,
+                    &mut self.state,
                     &mut move_back,
                     &block_config,
                     velocity,
@@ -723,14 +778,14 @@ impl MovementPlugin {
             }
 
             if drag_volume > 0.0 {
-                self.properties.drag = self.properties.drag.max(drag_sum / drag_volume);
+                self.state.drag = self.state.drag.max(drag_sum / drag_volume);
             }
-            self.properties.buoyancy = self
-                .properties
+            self.state.buoyancy = self
+                .state
                 .buoyancy
                 .max(displaced_mass / (PLAYER_DENSITY * player_volume));
-            self.properties.submerged = self
-                .properties
+            self.state.submerged = self
+                .state
                 .submerged
                 .max(displaced_volume / player_volume);
 
@@ -751,7 +806,7 @@ impl MovementPlugin {
                 };
 
                 Self::resolve_conflict(
-                    &mut self.properties,
+                    &mut self.state,
                     &mut move_back,
                     &config,
                     velocity,
@@ -761,20 +816,20 @@ impl MovementPlugin {
             }
         }
 
-        if self.properties.submerged >= 0.7 / PLAYER_HEIGHT {
-            self.properties.is_swimming = true;
-        } else if self.properties.submerged < 0.5 / PLAYER_HEIGHT || self.properties.is_grounded() {
-            self.properties.is_swimming = false;
+        if self.state.submerged >= 0.7 / PLAYER_HEIGHT {
+            self.state.is_swimming = true;
+        } else if self.state.submerged < 0.5 / PLAYER_HEIGHT || self.state.is_grounded() {
+            self.state.is_swimming = false;
         }
 
-        self.properties.climbing.facing = climbable_facing;
+        self.state.climbing.facing = climbable_facing;
         if climbable_facing.is_none() {
-            self.properties.climbing.active = false;
-        } else if !self.properties.is_grounded() {
-            self.properties.climbing.active = true;
+            self.state.climbing.active = false;
+        } else if !self.state.is_grounded() {
+            self.state.climbing.active = true;
         }
 
-        self.properties.force = if force_count > 0 {
+        self.state.force = if force_count > 0 {
             force_sum / force_count as f32
         } else {
             Vec3::ZERO
@@ -793,7 +848,7 @@ impl MovementPlugin {
 
     #[inline]
     fn resolve_conflict(
-        properties: &mut PlayerProperties,
+        properties: &mut PlayerState,
         move_back: &mut Vec3,
         config: &CollisionConfig,
         velocity: Vec3,
@@ -948,6 +1003,7 @@ pub struct CollisionConfig {
     force: Vec3,
     climbable: bool,
     is_model: bool,
+    step_sounds: Vec<String>,
 }
 
 impl CollisionConfig {

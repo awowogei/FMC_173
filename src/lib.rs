@@ -2,6 +2,7 @@ mod assets;
 pub mod chat;
 pub mod cli;
 pub mod explosions;
+pub mod footsteps;
 pub mod interfaces;
 pub mod items;
 pub mod mobs;
@@ -32,6 +33,7 @@ impl PluginGroup for DefaultPlugins {
             .add(world::WorldPlugin)
             .add(skybox::SkyPlugin)
             .add(mobs::MobsPlugin)
+            .add(footsteps::FootstepsPlugin)
             .add(chat::ChatPlugin)
             .add(interfaces::InterfacesPlugin)
             .add(explosions::ExplosionsPlugin)

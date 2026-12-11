@@ -32,7 +32,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "fmc_client_api"
 version = "0.0.5"
-source = "git+https://github.com/formulaicgame/fmc#3c70504aa01114fef02b5bf10a2e6f3baebd2bbe"
+source = "git+https://github.com/formulaicgame/fmc#77b319424bb5a11f786cb53160a3beaa6233da88"
 dependencies = [
  "fmc_protocol",
  "glam",
@@ -42,7 +42,7 @@ dependencies = [
 [[package]]
 name = "fmc_protocol"
 version = "0.1.3"
-source = "git+https://github.com/formulaicgame/fmc#3c70504aa01114fef02b5bf10a2e6f3baebd2bbe"
+source = "git+https://github.com/formulaicgame/fmc#77b319424bb5a11f786cb53160a3beaa6233da88"
 dependencies = [
  "bincode",
  "fmc_protocol_derive",
@@ -53,7 +53,7 @@ dependencies = [
 [[package]]
 name = "fmc_protocol_derive"
 version = "0.1.0"
-source = "git+https://github.com/formulaicgame/fmc#3c70504aa01114fef02b5bf10a2e6f3baebd2bbe"
+source = "git+https://github.com/formulaicgame/fmc#77b319424bb5a11f786cb53160a3beaa6233da88"
 dependencies = [
  "quote",
  "syn 1.0.109",

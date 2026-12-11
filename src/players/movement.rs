@@ -89,6 +89,7 @@ pub struct CollisionConfig {
     force: Vec3,
     climbable: bool,
     is_model: bool,
+    step_sounds: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -176,6 +177,7 @@ fn send_setup(
                 force: config.force.as_vec3(),
                 climbable: &config.name == "ladder",
                 is_model: config.model.is_some(),
+                step_sounds: config.sound.steps().to_vec(),
             })
             .collect();
 
@@ -225,6 +227,7 @@ fn send_block_models(
                                 force: block_config.force.as_vec3(),
                                 climbable: false,
                                 is_model: true,
+                                step_sounds: block_config.sound.steps().to_vec(),
                             },
                         );
                     }

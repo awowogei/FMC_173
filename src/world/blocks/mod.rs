@@ -474,12 +474,8 @@ pub struct Sounds {
 }
 
 impl Sounds {
-    pub fn step(&self, rng: &mut Rng) -> Option<&str> {
-        if self.step.len() == 0 {
-            return None;
-        }
-
-        Some(&self.step[rng.next_u32() as usize % self.step.len()])
+    pub fn steps(&self) -> &[String] {
+        &self.step
     }
 
     pub fn hit(&self, rng: &mut Rng) -> Option<&str> {
