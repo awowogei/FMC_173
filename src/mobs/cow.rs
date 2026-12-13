@@ -97,7 +97,7 @@ impl Default for CowBundle {
                 DVec3::new(0.45, 1.4, 0.45),
             ),
             hits: HandHits::default(),
-            wanderer: Wanderer::new(2.0, 5.0),
+            wanderer: Wanderer::new(5.0, 10.0),
             animations: MobAnimations::default(),
         }
     }
@@ -188,6 +188,10 @@ fn follow_path(
             .with_y(0.0)
             .normalize();
         let rotation = DQuat::from_rotation_arc(DVec3::NEG_Z, direction);
+        if transform.rotation.angle_between(rotation) > 0.1 {
+            mob_head.goal_yaw = rotation.to_euler(EulerRot::YXZ).0 as f32;
+            mob_head.goal_pitch = 0.0;
+        }
         let max_rotation = time.delta_secs_f64() * std::f64::consts::TAU;
         transform.rotation = transform.rotation.rotate_towards(rotation, max_rotation);
 
@@ -199,16 +203,8 @@ fn follow_path(
             physics.velocity.y = JUMP_VELOCITY;
         }
 
-        // if let Some(goal) = path_finder.goal() {
-        //     let mut goal = goal.as_dvec3();
-        //     // Keep the head level
-        //     goal.y = transform.translation.y + Cow::EYES.y;
-        //     mob_head.look_at(Some(goal));
-        // } else {
-        //     mob_head.look_at(None);
-        // }
-
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.accelerate(transform.forward(), WALKING_SPEED);
+        let speed = WALKING_SPEED * transform.forward().dot(direction).max(0.0);
+        physics.accelerate(transform.forward(), speed);
     }
 }

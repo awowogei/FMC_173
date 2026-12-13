@@ -286,9 +286,10 @@ fn follow_path(
         } else {
             WANDER_SPEED
         };
+        let speed = speed * transform.forward().dot(direction).max(0.0);
 
         // TODO: Needs states for when grounded/swimming/falling and differing speeds.
-        physics.accelerate(direction, speed);
+        physics.accelerate(transform.forward(), speed);
     }
 }
 

@@ -160,9 +160,18 @@ const WALKING_SPEED: f64 = 2.0;
 
 fn follow_path(
     time: Res<Time>,
-    mut sheep: Query<(&MobHealth, &mut PathFinder, &mut Physics, &mut Transform), With<Sheep>>,
+    mut sheep: Query<
+        (
+            &MobHealth,
+            &mut PathFinder,
+            &mut Physics,
+            &mut Transform,
+            &mut MobHead,
+        ),
+        With<Sheep>,
+    >,
 ) {
-    for (health, mut path_finder, mut physics, mut transform) in sheep.iter_mut() {
+    for (health, mut path_finder, mut physics, mut transform, mut mob_head) in sheep.iter_mut() {
         if health.is_dead() {
             continue;
         }
@@ -178,6 +187,10 @@ fn follow_path(
             continue;
         };
         let rotation = DQuat::from_rotation_arc(DVec3::NEG_Z, direction);
+        if transform.rotation.angle_between(rotation) > 0.1 {
+            mob_head.goal_yaw = rotation.to_euler(EulerRot::YXZ).0 as f32;
+            mob_head.goal_pitch = 0.0;
+        }
         let max_rotation = time.delta_secs_f64() * std::f64::consts::TAU;
         transform.rotation = transform.rotation.rotate_towards(rotation, max_rotation);
 
@@ -188,6 +201,7 @@ fn follow_path(
             physics.velocity.y = JUMP_VELOCITY;
         }
 
-        physics.accelerate(transform.forward(), WALKING_SPEED);
+        let speed = WALKING_SPEED * transform.forward().dot(direction).max(0.0);
+        physics.accelerate(transform.forward(), speed);
     }
 }
