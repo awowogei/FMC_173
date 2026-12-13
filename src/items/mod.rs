@@ -21,6 +21,7 @@ pub mod bucket;
 pub mod flint_and_steel;
 pub mod hoes;
 pub mod seeds;
+pub mod shears;
 pub mod spawn_crates;
 
 pub use dropped_items::DroppedItem;
@@ -38,7 +39,8 @@ impl Plugin for ItemPlugin {
             .add_plugins(flint_and_steel::FlintAndSteelPlugin)
             .add_plugins(spawn_crates::CratePlugin)
             .add_plugins(arrows::ArrowPlugin)
-            .add_plugins(seeds::SeedPlugin);
+            .add_plugins(seeds::SeedPlugin)
+            .add_plugins(shears::ShearsPlugin);
     }
 }
 
@@ -179,7 +181,7 @@ impl Items {
     }
 }
 
-/// Order systems that read [ItemEvents] after this [SystemSet] to minimize latency
+/// Add systems that read [ItemEvents] to this systemset to minimize latency
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ItemSystems;
 

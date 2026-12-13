@@ -1,0 +1,11 @@
+{
+    "block": {
+        "top": "white_wool.png",
+        "bottom": "white_wool.png",
+        "left": "white_wool.png",
+        "right": "white_wool.png",
+        "front": "white_wool.png",
+        "back": "white_wool.png",
+        "material": "opaque_block"
+    }
+}

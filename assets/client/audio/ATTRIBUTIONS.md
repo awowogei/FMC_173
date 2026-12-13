@@ -63,3 +63,11 @@ Used for bow
 SPLASH.wav by petenice
 LICENSED UNDER [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 Used for water splash
+
+[SheepAndLambs.mp3](https://freesound.org/people/acclivity/sounds/39947/) by acclivity
+LICENSED UNDER [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+Used for sheep
+
+[Pulling cloth hangers](https://freesound.org/people/DineoMichelle/sounds/366547/)
+LICENSED UNDER [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/)
+used for shears

@@ -1,0 +1,6 @@
+{
+    "name": "Shears",
+    "image": "shears.png",
+    "model": "shears",
+    "stack_size": 1
+}

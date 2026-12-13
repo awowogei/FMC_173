@@ -6,12 +6,10 @@ use fmc::{
     contact::Contact,
     items::drop_table::DropTable,
     math::{DQuat, DVec2, DVec3},
-    models::{AnimationPlayer, Model, ModelColor, ModelSystems, Models},
-    networking::Server,
+    models::{AnimationPlayer, Model, ModelBones, ModelColor, ModelSystems, Models},
     physics::{Collider, Physics},
     players::{Camera, Player},
     prelude::*,
-    protocol::messages,
     random::{Rng, UniformDistribution},
     visibility::Visibility,
     world::{
@@ -31,6 +29,7 @@ use crate::{
 pub mod cow;
 pub mod creeper;
 mod pathfinding;
+pub mod sheep;
 pub mod skeleton;
 pub mod spider;
 pub mod zombie;
@@ -44,6 +43,7 @@ impl Plugin for MobsPlugin {
             .add_plugins(zombie::ZombiePlugin)
             .add_plugins(skeleton::SkeletonPlugin)
             .add_plugins(cow::CowPlugin)
+            .add_plugins(sheep::SheepPlugin)
             .add_plugins(creeper::CreeperPlugin)
             .add_plugins(spider::SpiderPlugin)
             .add_systems(
@@ -111,18 +111,25 @@ fn play_mob_animations(
         (
             &Model,
             &pathfinding::PathFinder,
+            &MobHealth,
             &mut MobAnimations,
             &mut AnimationPlayer,
         ),
-        Or<(Changed<pathfinding::PathFinder>, Changed<MobAnimations>)>,
+        Or<(
+            Changed<pathfinding::PathFinder>,
+            Changed<MobAnimations>,
+            Changed<MobHealth>,
+        )>,
     >,
 ) {
-    for (model, path_finder, mut animations, mut animation_player) in mobs.iter_mut() {
+    for (model, path_finder, health, mut animations, mut animation_player) in mobs.iter_mut() {
         let Model::Asset(model_id) = model else {
             continue;
         };
 
-        let name = if path_finder.has_goal() {
+        // TODO: Mobs should have a separate "damage" animation. Play it on repeat until
+        // invincibility is over. If dead, only play it once.
+        let name = if path_finder.has_goal() || (health.is_invincible() && !health.is_dead()) {
             animations.walk
         } else {
             animations.idle
@@ -507,7 +514,7 @@ impl MobHealth {
         self.hearts = self.hearts.saturating_sub(damage);
     }
 
-    fn is_dead(&self) -> bool {
+    pub fn is_dead(&self) -> bool {
         self.hearts == 0
     }
 
@@ -672,13 +679,15 @@ fn damage_mobs(
             let sound_index = rng.next_usize() % config.sounds.death.len();
             audio.play_at(
                 transform.translation,
-                Sound::new(&config.sounds.death[sound_index]),
+                Sound::new(&config.sounds.death[sound_index])
+                    .with_speed(0.8 + 0.4 * rng.next_f32()),
             );
         } else if !config.sounds.damage.is_empty() {
             let sound_index = rng.next_usize() % config.sounds.damage.len();
             audio.play_at(
                 transform.translation,
-                Sound::new(&config.sounds.damage[sound_index]),
+                Sound::new(&config.sounds.damage[sound_index])
+                    .with_speed(0.8 + 0.4 * rng.next_f32()),
             );
         }
     }
@@ -753,22 +762,20 @@ impl MobHead {
 }
 
 fn look_around(
-    net: Res<Server>,
     time: Res<Time>,
     models: Res<Models>,
-    chunk_subscriptions: Res<ChunkSubscriptions>,
     mut mob_query: Query<(
-        Entity,
         &mut Transform,
         &mut MobHead,
         &Physics,
         &Model,
+        &mut ModelBones,
         &MobHealth,
         Option<&Target>,
     )>,
     mut rng: Local<Rng>,
 ) {
-    for (entity, mut transform, mut head, physics, model, health, maybe_target) in
+    for (mut transform, mut head, physics, model, mut model_bones, health, maybe_target) in
         mob_query.iter_mut()
     {
         if health.is_dead() {
@@ -790,13 +797,13 @@ fn look_around(
         // First we determine which way the head should be rotated. If the mob is standing still,
         // we also rotate the body.
         if let Some(target) = target {
-            let head_position = transform.translation + head.position;
+            let head_position = transform.translation + transform.rotation * head.position;
             let mut head_transform = Transform::from_translation(head_position);
             head_transform.look_at(target, DVec3::Y);
             let (yaw, pitch, _) = head_transform.rotation.to_euler(EulerRot::YXZ);
             head.goal_yaw = (yaw as f32); //.max(-head.max_yaw).min(head.max_yaw);
             head.goal_pitch = (pitch as f32); //.max(-head.max_pitch).min(head.max_pitch);
-        } else if rng.next_f32() < 0.01 {
+        } else if rng.next_f32() < time.delta_secs() / 0.5 {
             if physics.velocity == DVec3::ZERO {
                 let head_yaw = UniformDistribution::new(-FRAC_PI_2, FRAC_PI_2).sample(&mut rng);
                 head.goal_yaw += head_yaw;
@@ -853,23 +860,10 @@ fn look_around(
                 continue;
             };
 
-            let chunk_position = ChunkPosition::from(transform.translation);
-            let Some(subscribers) = chunk_subscriptions.get_subscribers(&chunk_position) else {
-                continue;
-            };
+            let rotation =
+                DQuat::from_rotation_y(head.yaw as f64) * DQuat::from_rotation_x(head.pitch as f64);
 
-            let rotation = Quat::from_rotation_y(head.yaw) * Quat::from_rotation_x(head.pitch);
-
-            net.send_one(
-                *subscribers.iter().take(1).next().unwrap(),
-                messages::ModelUpdateTransform {
-                    model_id: entity.index_u32(),
-                    bone: Some(*bone),
-                    position: DVec3::ZERO,
-                    rotation,
-                    scale: Vec3::ONE,
-                },
-            );
+            model_bones.set_transform(*bone, Transform::from_rotation(rotation));
         } else if physics.velocity == DVec3::ZERO {
             transform.rotation = transform.rotation * DQuat::from_rotation_y(yaw as f64);
         }
@@ -941,10 +935,18 @@ fn wander(
         let wander_distance = UniformDistribution::new(-8i32, 8);
 
         let mut potential_blocks = Vec::with_capacity(10);
+        let forward = transform.forward().xz();
         for _ in 0..10 {
-            let x = wander_distance.sample(&mut rng);
+            let mut x = wander_distance.sample(&mut rng);
             let y = wander_distance.sample(&mut rng);
-            let z = wander_distance.sample(&mut rng);
+            let mut z = wander_distance.sample(&mut rng);
+
+            // Only wander in the direction(180 degrees) the mob is looking
+            if forward.dot(DVec2::new(x as f64, z as f64)) < 0.0 {
+                x = -x;
+                z = -z;
+            }
+
             let block_position =
                 BlockPosition::from(transform.translation()) + BlockPosition::new(x, y, z);
 

@@ -12,7 +12,7 @@ pub struct FlintAndSteelPlugin;
 impl Plugin for FlintAndSteelPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, register_flint_and_steel)
-            .add_systems(Update, use_flint_and_steel.after(super::ItemSystems));
+            .add_systems(Update, use_flint_and_steel.in_set(super::ItemSystems));
     }
 }
 

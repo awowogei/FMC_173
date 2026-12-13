@@ -16,7 +16,7 @@ pub struct HoePlugin;
 impl Plugin for HoePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, register_hoes)
-            .add_systems(Update, use_hoe.after(super::ItemSystems));
+            .add_systems(Update, use_hoe.in_set(super::ItemSystems));
     }
 }
 

@@ -1,0 +1,22 @@
+[
+    {
+        "collection_name": "crafting",
+        "pattern_type": "shaped",
+        "pattern": [
+            [["", 0],["iron_ingot", 1]],
+            [["iron_ingot", 1],["", 0]]
+        ],
+        "output_item": "shears",
+        "output_amount": 1
+    },
+    {
+        "collection_name": "crafting",
+        "pattern_type": "shaped",
+        "pattern": [
+            [["iron_ingot", 1],["", 0]],
+            [["", 0],["iron_ingot", 1]]
+        ],
+        "output_item": "shears",
+        "output_amount": 1
+    }
+]

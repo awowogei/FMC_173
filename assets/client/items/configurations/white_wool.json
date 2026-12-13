@@ -1,0 +1,7 @@
+{
+    "name": "White Wool",
+    "image": "white_wool.png",
+    "block": "white_wool",
+    "model": "white_wool",
+    "stack_size": 64
+}

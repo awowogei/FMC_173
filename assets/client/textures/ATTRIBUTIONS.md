@@ -8,6 +8,9 @@ LICENSED UNDER [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 * Gravel texture
 * Bone texture
 * Fire textures
+* Sheep model and texture
+* Shears texture
+* Wool texture
 
 [Leather Works](https://github.com/MinecraftModDevelopmentMods/LeatherWorks) by [cleverpanda714](https://www.curseforge.com/members/cleverpanda714/projects)
 LICENSED UNDER [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html)
@@ -21,3 +24,11 @@ LICENSED UNDER [MIT](https://github.com/Tschipcraft/better_flame_particles/blob/
 Custom License
 * Interface item container
 * hotbar
+
+[Mob Crates](https://modrinth.com/resourcepack/mob-crates) by 
+LICENSED UNDER MIT
+* Creeper crate texture
+* skeleton crate texture
+* zombie crate texture
+* Cow crate texture
+* Sheep crate texture

@@ -8,7 +8,7 @@ pub struct BreadPlugin;
 impl Plugin for BreadPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, register_bread)
-            .add_systems(Update, eat_bread.after(super::ItemSystems));
+            .add_systems(Update, eat_bread.in_set(super::ItemSystems));
     }
 }
 

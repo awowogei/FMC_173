@@ -16,7 +16,7 @@ impl Plugin for CratePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(MobCrates::default())
             .add_systems(PostStartup, register_crates)
-            .add_systems(Update, use_crate.after(super::ItemSystems));
+            .add_systems(Update, use_crate.in_set(super::ItemSystems));
     }
 }
 

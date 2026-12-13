@@ -1,0 +1,6 @@
+{
+    "name": "Sheep crate",
+    "image": "sheep_crate.png",
+    "model": "sheep_crate",
+    "stack_size": 64
+}

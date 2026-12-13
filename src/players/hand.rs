@@ -31,7 +31,7 @@ impl Plugin for HandPlugin {
             Update,
             (
                 handle_left_clicks.in_set(HandSystems),
-                handle_right_clicks.in_set(ItemSystems).in_set(HandSystems),
+                handle_right_clicks.before(ItemSystems).in_set(HandSystems),
                 block_mining.after(handle_left_clicks),
             ),
         );

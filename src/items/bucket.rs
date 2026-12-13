@@ -17,7 +17,7 @@ impl Plugin for BucketPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, register_buckets).add_systems(
             Update,
-            (use_bucket, use_water_bucket).after(super::ItemSystems),
+            (use_bucket, use_water_bucket).in_set(super::ItemSystems),
         );
     }
 }

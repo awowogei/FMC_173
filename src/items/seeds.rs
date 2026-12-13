@@ -12,7 +12,7 @@ pub struct SeedPlugin;
 impl Plugin for SeedPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, register_seeds)
-            .add_systems(Update, use_seeds.after(super::ItemSystems));
+            .add_systems(Update, use_seeds.in_set(super::ItemSystems));
     }
 }
 
