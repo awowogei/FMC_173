@@ -16,5 +16,5 @@
     "acceleration": [0.0, 0.4, 0.0],
     "friction": [2.0, 2.0, 2.0],
     "collision": true,
-    "size_range": [0.15, 0.3]
+    "size_range": [0.075, 0.15]
 }

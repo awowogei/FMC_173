@@ -210,15 +210,8 @@ fn follow_path(
         &mut MobHead,
     )>,
 ) {
-    for (
-        mut skeleton,
-        health,
-        target,
-        mut path_finder,
-        mut physics,
-        mut transform,
-        mut mob_head,
-    ) in skeletons.iter_mut()
+    for (mut skeleton, health, target, mut path_finder, mut physics, mut transform, mut mob_head) in
+        skeletons.iter_mut()
     {
         // Death check because mob entities are kept for a little while after death to show a death pose.
         if health.is_dead() {
