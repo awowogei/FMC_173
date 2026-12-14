@@ -43,7 +43,7 @@ def level_height(level):
     return level_to_pixels[level] / 16
 
 
-def make_block(name, top_quad, top_texture, rotate_texture, cull_top=False, light_attenuation=0, force=None):
+def make_block(name, top_quad, top_texture, rotate_texture, cull_top=False, light_attenuation=2, force=None):
     quads = []
 
     #top
@@ -233,7 +233,6 @@ blocks.append(make_block(
     top_texture=still_texture_name,
     rotate_texture=False,
     cull_top=True,
-    light_attenuation=2,
 ))
 
 blocks.append(make_block(

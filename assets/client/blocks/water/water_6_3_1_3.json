@@ -1,6 +1,6 @@
 {
     "parent": "water/parent.json",
-    "light_attenuation": 0,
+    "light_attenuation": 2,
     "name": "water_6_3_1_3",
     "quads": [
         {
