@@ -65,7 +65,7 @@ fn bubbles(
         };
 
         particles.spawn(
-            ParticleEffect::new("bubble", "particles/bubble.png"),
+            ParticleEffect::new("bubble", ["particles/bubble.png"]),
             Transform::from_translation(transform.translation),
         );
 

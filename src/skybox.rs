@@ -74,11 +74,12 @@ impl Clock {
 fn day_night_cycle(time: Res<Time>, net: Res<Server>, mut clock: ResMut<Clock>) {
     clock.time += time.delta();
 
-    let message = messages::Time {
-        angle: clock.time.as_secs_f32() * std::f32::consts::TAU / DAY_LENGTH,
-    };
+    let angle = clock.get_time() * std::f32::consts::TAU / DAY_LENGTH;
 
-    net.broadcast(message);
+    net.broadcast(messages::ShaderData {
+        slot: 0,
+        value: angle.to_bits(),
+    });
 }
 
 #[derive(Message)]

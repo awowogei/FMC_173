@@ -1,0 +1,20 @@
+{
+    "position": {
+        "shape": "circle",
+        "center": [0.0, 0.02, 0.0],
+        "axis": [0.0, 1.0, 0.0],
+        "radius": [16.0, 64.0]
+    },
+    "velocity": {
+        "shape": "sphere",
+        "center": [0.0, -1.0, 0.0],
+        "speed": [0.0, 0.0]
+    },
+    "count": 20,
+    "lifetime": [0.35, 0.45],
+    "acceleration": [0.0, 0.0, 0.0],
+    "friction": [0.0, 0.0, 0.0],
+    "collision": false,
+    "size_range": [1.0, 1.0],
+    "billboard": "horizontal"
+}

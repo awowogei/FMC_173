@@ -9,6 +9,7 @@ pub mod mobs;
 pub mod players;
 pub mod settings;
 pub mod skybox;
+pub mod weather;
 pub mod world;
 
 pub use fmc;
@@ -37,5 +38,6 @@ impl PluginGroup for DefaultPlugins {
             .add(chat::ChatPlugin)
             .add(interfaces::InterfacesPlugin)
             .add(explosions::ExplosionsPlugin)
+            .add(weather::WeatherPlugin)
     }
 }

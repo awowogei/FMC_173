@@ -71,3 +71,26 @@ Used for sheep
 [Pulling cloth hangers](https://freesound.org/people/DineoMichelle/sounds/366547/)
 LICENSED UNDER [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/)
 used for shears
+
+[Thunder and Rain Ambience 01](https://freesound.org/people/Soundrack/sounds/733288/) by Soundrack
+LICENSED UNDER [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+Used for rain
+
+[Short Rain.wav](https://freesound.org/people/shelbyshark/sounds/513394/) by shelbyshark
+LICENSED UNDER [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Used for rain
+
+[thunder-rain-crickets-081624](https://freesound.org/people/john.herrbach/sounds/751414/) by john.herrbach
+LICENSED UNDER [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Used for rain
+
+Rain sounds, edited by VesMaybeVesper for [Gentler Weather Sounds](https://modrinth.com/resourcepack/gentler-weather-sounds)
+LICENSED UNDER [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+Made from the freesound rain sounds above and these from pixabay, under the [Pixabay Content License](https://pixabay.com/service/license-summary/):
+- https://pixabay.com/sound-effects/rain-and-thunder-nature-sounds-7803/
+- https://pixabay.com/sound-effects/soft-rain-ambient-111154/
+- https://pixabay.com/sound-effects/copyright-free-rain-sounds-331497/
+- https://pixabay.com/sound-effects/calm-rain-ambience-421001/
+- https://pixabay.com/sound-effects/nature-soft-distant-rain-with-birds-for-sleep-432019/
+- https://pixabay.com/sound-effects/nature-winter-rain-in-oak-forest-loop-185672/
+- https://pixabay.com/sound-effects/nature-relaxing-rain-444802/

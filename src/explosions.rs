@@ -222,20 +222,20 @@ fn explode(
 
         // White explosion particles
         particles.spawn(
-            ParticleEffect::new("explosion_white", "particles/explosion2.png"),
+            ParticleEffect::new("explosion_white", ["particles/explosion2.png"]),
             Transform::from_translation(explosion.position),
         );
 
         // Gray explosion particles
         particles.spawn(
-            ParticleEffect::new("explosion_gray", "particles/explosion2.png")
+            ParticleEffect::new("explosion_gray", ["particles/explosion2.png"])
                 .with_color(Vec4::splat(0.6).with_w(1.0)),
             Transform::from_translation(explosion.position),
         );
 
         // Black particles
         particles.spawn(
-            ParticleEffect::new("explosion_black", "particles/explosion2.png")
+            ParticleEffect::new("explosion_black", ["particles/explosion2.png"])
                 .with_color(Vec4::splat(0.1).with_w(1.0)),
             Transform::from_translation(explosion.position),
         );

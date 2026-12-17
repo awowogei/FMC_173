@@ -3,8 +3,7 @@
         "shape": "circle",
         "center": [0.0, 0.0, 0.0],
         "axis": [0.0, 0.0, 1.0],
-        "radius": 0.5,
-        "sampling": "volume"
+        "radius": [0.0, 0.5]
     },
     "velocity": {
         "shape": "sphere",

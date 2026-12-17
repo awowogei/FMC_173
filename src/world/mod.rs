@@ -5,12 +5,14 @@ use crate::settings::Settings;
 use blocks::Blocks;
 
 pub mod blocks;
+pub mod height_map;
 mod terrain_generation;
 
 pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(blocks::BlocksPlugin)
+            .add_plugins(height_map::HeightMapPlugin)
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
