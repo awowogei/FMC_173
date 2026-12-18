@@ -68,6 +68,14 @@ Used for water splash
 LICENSED UNDER [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 Used for sheep
 
+[pig04.ogg](https://freesound.org/people/Erdie/sounds/44273/) by Erdie
+LICENSED UNDER [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+Used for pig
+
+[20061230.pig.00.flac](https://freesound.org/people/dobroide/sounds/27926/) by dobroide
+LICENSED UNDER [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+Used for pig
+
 [Pulling cloth hangers](https://freesound.org/people/DineoMichelle/sounds/366547/)
 LICENSED UNDER [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/)
 used for shears

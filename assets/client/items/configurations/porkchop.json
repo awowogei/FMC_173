@@ -1,0 +1,6 @@
+{
+    "name": "Porkchop",
+    "image": "porkchop.png",
+    "model": "porkchop",
+    "stack_size": 1
+}

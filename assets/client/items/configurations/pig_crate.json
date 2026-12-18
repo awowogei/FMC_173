@@ -1,0 +1,6 @@
+{
+    "name": "Pig crate",
+    "image": "pig_crate.png",
+    "model": "pig_crate",
+    "stack_size": 1
+}

@@ -11,6 +11,7 @@ LICENSED UNDER [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 * Sheep model and texture
 * Shears texture
 * Wool texture
+* Porkchop texture
 
 [Leather Works](https://github.com/MinecraftModDevelopmentMods/LeatherWorks) by [cleverpanda714](https://www.curseforge.com/members/cleverpanda714/projects)
 LICENSED UNDER [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html)
@@ -32,3 +33,4 @@ LICENSED UNDER MIT
 * zombie crate texture
 * Cow crate texture
 * Sheep crate texture
+* Pig crate texture

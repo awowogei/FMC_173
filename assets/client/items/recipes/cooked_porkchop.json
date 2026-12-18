@@ -1,0 +1,11 @@
+[
+    {
+        "collection_name": "smelting",
+        "pattern_type": "shaped",
+        "pattern": [
+            [["porkchop", 1]]
+        ],
+        "output_item": "cooked_porkchop",
+        "output_amount": 1
+    }
+]

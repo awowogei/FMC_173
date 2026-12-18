@@ -29,6 +29,7 @@ use crate::{
 pub mod cow;
 pub mod creeper;
 mod pathfinding;
+pub mod pig;
 pub mod sheep;
 pub mod skeleton;
 pub mod spider;
@@ -44,6 +45,7 @@ impl Plugin for MobsPlugin {
             .add_plugins(skeleton::SkeletonPlugin)
             .add_plugins(cow::CowPlugin)
             .add_plugins(sheep::SheepPlugin)
+            .add_plugins(pig::PigPlugin)
             .add_plugins(creeper::CreeperPlugin)
             .add_plugins(spider::SpiderPlugin)
             .add_systems(

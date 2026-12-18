@@ -16,9 +16,9 @@ pub mod crafting;
 mod dropped_items;
 
 pub mod arrows;
-pub mod bread;
 pub mod bucket;
 pub mod flint_and_steel;
+pub mod foods;
 pub mod hoes;
 pub mod seeds;
 pub mod shears;
@@ -34,7 +34,7 @@ impl Plugin for ItemPlugin {
             .add_plugins(dropped_items::DroppedItemsPlugin)
             .add_plugins(crafting::CraftingPlugin)
             .add_plugins(hoes::HoePlugin)
-            .add_plugins(bread::BreadPlugin)
+            .add_plugins(foods::FoodPlugin)
             .add_plugins(bucket::BucketPlugin)
             .add_plugins(flint_and_steel::FlintAndSteelPlugin)
             .add_plugins(spawn_crates::CratePlugin)
