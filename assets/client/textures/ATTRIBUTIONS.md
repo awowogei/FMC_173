@@ -34,3 +34,4 @@ LICENSED UNDER MIT
 * Cow crate texture
 * Sheep crate texture
 * Pig crate texture
+* Chicken crate texture

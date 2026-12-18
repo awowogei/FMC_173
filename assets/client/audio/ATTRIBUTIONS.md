@@ -76,6 +76,10 @@ Used for pig
 LICENSED UNDER [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 Used for pig
 
+[BerberFarmyard2.wav](https://freesound.org/people/acclivity/sounds/18074/) by acclivity
+LICENSED UNDER [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+Used for chicken
+
 [Pulling cloth hangers](https://freesound.org/people/DineoMichelle/sounds/366547/)
 LICENSED UNDER [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/)
 used for shears

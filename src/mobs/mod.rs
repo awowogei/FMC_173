@@ -26,6 +26,7 @@ use crate::{
     world::blocks::Blocks,
 };
 
+pub mod chicken;
 pub mod cow;
 pub mod creeper;
 mod pathfinding;
@@ -46,6 +47,7 @@ impl Plugin for MobsPlugin {
             .add_plugins(cow::CowPlugin)
             .add_plugins(sheep::SheepPlugin)
             .add_plugins(pig::PigPlugin)
+            .add_plugins(chicken::ChickenPlugin)
             .add_plugins(creeper::CreeperPlugin)
             .add_plugins(spider::SpiderPlugin)
             .add_systems(
