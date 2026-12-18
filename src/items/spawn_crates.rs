@@ -1,6 +1,7 @@
 use fmc::{
     items::ItemId,
-    players::{Camera, Player, Targets},
+    math::DVec3,
+    players::{Player, Target, Targets},
     prelude::*,
 };
 
@@ -46,7 +47,7 @@ fn use_crate(
     mut commands: Commands,
     mobs: Res<Mobs>,
     blocks: Res<Blocks>,
-    player_query: Query<(&GlobalTransform, &Camera, &Targets), With<Player>>,
+    player_query: Query<&Targets, With<Player>>,
     mut crate_query: Query<(&mut ItemEvents, &MobCrate), Changed<ItemEvents>>,
 ) {
     for (mut events, mob_crate) in crate_query.iter_mut() {
@@ -57,16 +58,19 @@ fn use_crate(
                 continue;
             }
 
-            let (transform, camera, targets) = player_query.get(event.player_entity).unwrap();
+            let targets = player_query.get(event.player_entity).unwrap();
 
-            let Some(target) =
-                targets.get_first_block(|block_id| blocks.get_config(block_id).is_solid())
+            let Some(Target::Block {
+                block_position,
+                block_face,
+                ..
+            }) = targets.get_first_block(|block_id| blocks.get_config(block_id).is_solid())
             else {
                 continue;
             };
 
             let spawn_position =
-                transform.translation() + camera.offset + camera.forward() * target.distance();
+                (*block_position + block_face.offset()).as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
 
             let mut entity_commands = commands.spawn((
                 Mob {
