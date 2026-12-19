@@ -17,8 +17,8 @@ use crate::{
 };
 
 use super::{
-    MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target,
-    Wanderer, pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs,
+    Target, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct CreeperPlugin;
@@ -113,7 +113,6 @@ fn setup(
 }
 
 fn actions(
-    mut commands: Commands,
     time: Res<Time>,
     audio: AudioPlayer,
     world_map: Res<WorldMap>,
@@ -121,9 +120,9 @@ fn actions(
     player_query: Query<&Transform, With<Player>>,
     mut creeper_query: Query<
         (
-            Entity,
+            &mut Mob,
             &mut Creeper,
-            &MobHealth,
+            &mut MobHealth,
             &mut PathFinder,
             &HandHits,
             &mut Transform,
@@ -135,9 +134,9 @@ fn actions(
     mut explosion_events: MessageWriter<ExplosionEvent>,
 ) {
     for (
-        creeper_entity,
+        mut mob,
         mut creeper,
-        health,
+        mut health,
         mut path_finder,
         hand_hits,
         mut transform,
@@ -181,12 +180,13 @@ fn actions(
             creeper.fuse = creeper.fuse.max(0.0);
         }
 
-        if creeper.fuse >= Creeper::FUSE_LENGTH as f32 {
+        if !health.is_dead() && creeper.fuse >= Creeper::FUSE_LENGTH as f32 {
             explosion_events.write(ExplosionEvent {
                 position: transform.translation,
                 power: 3.0,
             });
-            commands.entity(creeper_entity).despawn();
+            health.hearts = 0;
+            mob.despawn = true;
         } else if creeper.fuse > 0.0 {
             let fuse_percent = creeper.fuse as f64 / Creeper::FUSE_LENGTH;
 

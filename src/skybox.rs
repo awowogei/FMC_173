@@ -41,7 +41,8 @@ pub struct Clock {
 
 impl Clock {
     pub fn is_night(&self) -> bool {
-        self.time.as_secs() > 700 && self.time.as_secs() < 1100
+        let time = self.get_time();
+        time > 700.0 && time < 1100.0
     }
 
     pub fn set_time(&mut self, time: f32) {

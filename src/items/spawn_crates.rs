@@ -73,9 +73,7 @@ fn use_crate(
                 (*block_position + block_face.offset()).as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
 
             let mut entity_commands = commands.spawn((
-                Mob {
-                    id: mob_crate.mob_id,
-                },
+                Mob::new(mob_crate.mob_id),
                 Transform::from_translation(spawn_position),
             ));
 
