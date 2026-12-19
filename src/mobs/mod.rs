@@ -929,8 +929,8 @@ fn look_around(
             let mut head_transform = Transform::from_translation(head_position);
             head_transform.look_at(target, DVec3::Y);
             let (yaw, pitch, _) = head_transform.rotation.to_euler(EulerRot::YXZ);
-            head.goal_yaw = (yaw as f32); //.max(-head.max_yaw).min(head.max_yaw);
-            head.goal_pitch = (pitch as f32); //.max(-head.max_pitch).min(head.max_pitch);
+            head.goal_yaw = yaw as f32;
+            head.goal_pitch = (pitch as f32).clamp(-head.max_pitch, head.max_pitch);
         } else if rng.next_f32() < time.delta_secs() / 0.5 {
             if physics.velocity == DVec3::ZERO {
                 let head_yaw = UniformDistribution::new(-FRAC_PI_2, FRAC_PI_2).sample(&mut rng);
