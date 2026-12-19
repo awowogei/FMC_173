@@ -25,8 +25,8 @@ use crate::{
 };
 
 use super::{
-    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs,
-    Wanderer, pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobKind, MobSoundCollection, Mobs,
+    RandomMobs, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct CowPlugin;
@@ -146,6 +146,7 @@ fn setup(
     let drop_table = DropTable::new(1.0, &vec![(leather, 1.0, 0, 2)]).unwrap();
 
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Friendly,
         spawn_function: Box::new(spawn_function),
         sounds,
         drop_tables: vec![drop_table],

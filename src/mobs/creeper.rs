@@ -17,8 +17,8 @@ use crate::{
 };
 
 use super::{
-    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs,
-    Target, Wanderer, pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHead, MobHealth, MobKind, MobSoundCollection, Mobs,
+    RandomMobs, Target, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct CreeperPlugin;
@@ -101,6 +101,7 @@ fn setup(
 
     let gunpowder = items.get_id("gunpowder").unwrap();
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Hostile,
         spawn_function: Box::new(spawn_function),
         sounds: sounds,
         drop_tables: vec![DropTable::new(1.0, &[(gunpowder, 1.0, 0, 2)]).unwrap()],

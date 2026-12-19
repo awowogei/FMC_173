@@ -12,8 +12,8 @@ use crate::{
 };
 
 use super::{
-    MobAnimations, MobConfig, MobHead, MobHealth, MobRandomSound, MobSoundCollection, Mobs,
-    RandomMobs, Wanderer, pathfinding::PathFinder,
+    MobAnimations, MobConfig, MobHead, MobHealth, MobKind, MobRandomSound, MobSoundCollection,
+    Mobs, RandomMobs, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct PigPlugin;
@@ -86,6 +86,7 @@ fn setup(
     let drop_table = DropTable::new(1.0, &vec![(porkchop, 1.0, 1, 2)]).unwrap();
 
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Friendly,
         spawn_function: Box::new(spawn_function),
         sounds: MobSoundCollection {
             random: vec![

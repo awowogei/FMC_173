@@ -11,8 +11,8 @@ use crate::{
 };
 
 use super::{
-    MobAnimations, MobConfig, MobHead, MobHealth, MobRandomSound, MobSoundCollection, Mobs,
-    RandomMobs, Wanderer, pathfinding::PathFinder,
+    MobAnimations, MobConfig, MobHead, MobHealth, MobKind, MobRandomSound, MobSoundCollection,
+    Mobs, RandomMobs, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct SheepPlugin;
@@ -117,6 +117,7 @@ fn setup(
     };
 
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Friendly,
         spawn_function: Box::new(spawn_function),
         sounds: MobSoundCollection {
             random: vec![

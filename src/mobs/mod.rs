@@ -60,8 +60,9 @@ impl Plugin for MobsPlugin {
             .add_systems(
                 Update,
                 (
-                    // spawn_hostile_random_mobs,
+                    spawn_hostile_random_mobs.run_if(on_timer(Duration::from_secs(1))),
                     spawn_friendly_random_mobs.run_if(on_timer(Duration::from_secs(20))),
+                    increment_mob_caps.before(MobSystems::Despawn),
                     remove_despawned_mobs.in_set(MobSystems::Despawn),
                     despawn_mobs
                         .run_if(on_timer(Duration::from_secs(1)))
@@ -90,11 +91,22 @@ pub type MobId = usize;
 pub struct Mob {
     pub id: MobId,
     pub despawn: bool,
+    // The below fields are set dynamically.
+    //
+    // Each mob gets assigned an owner whose mobcap they count towards.
+    owner: Entity,
+    // If the mob spawns below y < 0
+    underground: bool,
 }
 
 impl Mob {
     pub fn new(id: MobId) -> Self {
-        Self { id, despawn: false }
+        Self {
+            id,
+            despawn: false,
+            owner: Entity::PLACEHOLDER,
+            underground: false,
+        }
     }
 }
 
@@ -178,7 +190,14 @@ fn play_mob_animations(
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum MobKind {
+    Friendly,
+    Hostile,
+}
+
 pub struct MobConfig {
+    pub kind: MobKind,
     pub spawn_function: Box<dyn Fn(&mut EntityCommands) + Send + Sync + 'static>,
     pub sounds: MobSoundCollection,
     pub drop_tables: Vec<DropTable>,
@@ -205,20 +224,65 @@ impl Mobs {
 // When two players are within the simulation distance of each other their caps are added together.
 #[derive(Component, Default, Clone, Copy)]
 pub struct MobCap {
-    friendly: u32,
-    hostile: u32,
+    friendly: MobCount,
+    hostile: MobCount,
+}
+
+#[derive(Default, Clone, Copy)]
+struct MobCount {
+    surface: u32,
+    underground: u32,
+}
+
+impl MobCount {
+    fn get(&self, underground: bool) -> u32 {
+        if underground {
+            self.underground
+        } else {
+            self.surface
+        }
+    }
+
+    fn get_mut(&mut self, underground: bool) -> &mut u32 {
+        if underground {
+            &mut self.underground
+        } else {
+            &mut self.surface
+        }
+    }
 }
 
 impl MobCap {
-    const FRIENDLY_CAPACITY: u32 = 12;
-    const HOSTILE_CAPACITY: u32 = 16;
+    const FRIENDLY_CAPACITY: MobCount = MobCount {
+        surface: 12,
+        underground: 0,
+    };
+    const HOSTILE_CAPACITY: MobCount = MobCount {
+        surface: 35,
+        underground: 35,
+    };
 
-    fn at_hostile_capacity(&self) -> bool {
-        self.hostile >= Self::HOSTILE_CAPACITY
+    fn add(&mut self, kind: MobKind, underground: bool) {
+        match kind {
+            MobKind::Friendly => *self.friendly.get_mut(underground) += 1,
+            MobKind::Hostile => *self.hostile.get_mut(underground) += 1,
+        }
     }
 
-    fn at_friendly_capacity(&self) -> bool {
-        self.friendly >= Self::FRIENDLY_CAPACITY
+    fn remove(&mut self, kind: MobKind, underground: bool) {
+        let count = match kind {
+            MobKind::Friendly => self.friendly.get_mut(underground),
+            MobKind::Hostile => self.hostile.get_mut(underground),
+        };
+        *count = count.saturating_sub(1);
+    }
+
+    fn at_capacity(&self, kind: MobKind, underground: bool) -> bool {
+        let (count, capacity) = match kind {
+            MobKind::Friendly => (self.friendly, Self::FRIENDLY_CAPACITY),
+            MobKind::Hostile => (self.hostile, Self::HOSTILE_CAPACITY),
+        };
+        count.get(underground) >= capacity.get(underground)
     }
 
     // TODO: This should probably be within some simulation distance and not render distance
@@ -227,26 +291,22 @@ impl MobCap {
     // spawn double the mobs when they are close to each other.
     fn combined(
         chunk_subscriptions: &ChunkSubscriptions,
-        mob_caps: &Query<&mut MobCap>,
+        mob_caps: &Query<&MobCap>,
         chunk_position: &ChunkPosition,
     ) -> Self {
         let mut combined = Self::default();
 
         if let Some(subscribers) = chunk_subscriptions.get_subscribers(chunk_position) {
             for mob_cap in mob_caps.iter_many(subscribers).matched() {
-                combined.friendly += mob_cap.friendly;
-                combined.hostile += mob_cap.hostile;
+                combined.friendly.surface += mob_cap.friendly.surface;
+                combined.friendly.underground += mob_cap.friendly.underground;
+                combined.hostile.surface += mob_cap.hostile.surface;
+                combined.hostile.underground += mob_cap.hostile.underground;
             }
         }
 
         combined
     }
-}
-
-#[derive(Component)]
-enum RandomMobType {
-    Hostile { owner: Entity },
-    Friendly { owner: Entity },
 }
 
 #[derive(Resource, Default)]
@@ -283,8 +343,8 @@ fn spawn_friendly_random_mobs(
     clock: Res<Clock>,
     random_mobs: Res<RandomMobs>,
     chunk_subscriptions: Res<ChunkSubscriptions>,
-    players: Query<(Entity, &Transform, &ChunkPosition), With<Player>>,
-    mut mob_caps: Query<&mut MobCap>,
+    players: Query<(&Transform, &ChunkPosition), With<Player>>,
+    mob_caps: Query<&MobCap>,
     mut rng: Local<Rng>,
 ) {
     if clock.is_night() {
@@ -294,13 +354,11 @@ fn spawn_friendly_random_mobs(
     let grass = blocks.get_id("grass");
     let air = blocks.get_id("air");
 
-    for (player_entity, _, chunk_position) in players.iter() {
-        let mut combined_cap = MobCap::combined(&chunk_subscriptions, &mob_caps, chunk_position);
-        if combined_cap.at_friendly_capacity() {
+    for (_, chunk_position) in players.iter() {
+        let combined_cap = MobCap::combined(&chunk_subscriptions, &mob_caps, chunk_position);
+        if combined_cap.at_capacity(MobKind::Friendly, false) {
             continue;
         }
-
-        let mut mob_cap = mob_caps.get_mut(player_entity).unwrap();
 
         let chunk_size = Chunk::SIZE as i32;
         let chunk_x = rng.next_i32() % 4 * chunk_size;
@@ -311,6 +369,14 @@ fn spawn_friendly_random_mobs(
         let Some((spawn_chunk, surface)) = (-4..=4).rev().find_map(|chunk_y| {
             let spawn_chunk =
                 *chunk_position + ChunkPosition::new(chunk_x, chunk_y * chunk_size, chunk_z);
+
+            // To avoid creating a surface for chunks we know can't spawn a mob we only check the
+            // surface capacity for friendly mobs. We have to guard against spawning underground or
+            // they would be able to spawn forever.
+            if spawn_chunk.y < 0 {
+                return None;
+            }
+
             let chunk = world_map.get_chunk(&spawn_chunk)?;
             let surface = Surface::new(chunk, &[grass], air);
             if surface[[center_x, center_z]].is_some() {
@@ -327,10 +393,6 @@ fn spawn_friendly_random_mobs(
         let mob_config = mobs.get_config(mob_id);
 
         for _ in 0..group_size {
-            if combined_cap.at_friendly_capacity() {
-                break;
-            }
-
             let x = (center_x as i32 + rng.next_i32() % 4).clamp(0, chunk_size - 1);
             let z = (center_z as i32 + rng.next_i32() % 4).clamp(0, chunk_size - 1);
 
@@ -347,7 +409,7 @@ fn spawn_friendly_random_mobs(
                 .into_iter()
                 .flatten()
                 .filter_map(|player| players.get(*player).ok())
-                .map(|(_, transform, _)| transform.translation.distance_squared(spawn_position))
+                .map(|(transform, _)| transform.translation.distance_squared(spawn_position))
                 .fold(f64::MAX, f64::min);
             if nearest_player < MIN_DISTANCE || nearest_player >= MAX_DISTANCE {
                 continue;
@@ -355,16 +417,10 @@ fn spawn_friendly_random_mobs(
 
             let mut entity_commands = commands.spawn((
                 Mob::new(mob_id),
-                RandomMobType::Friendly {
-                    owner: player_entity,
-                },
                 Transform::from_translation(spawn_position),
             ));
 
             (mob_config.spawn_function)(&mut entity_commands);
-
-            mob_cap.friendly += 1;
-            combined_cap.friendly += 1;
         }
     }
 }
@@ -377,36 +433,29 @@ fn spawn_hostile_random_mobs(
     clock: Res<Clock>,
     random_mobs: Res<RandomMobs>,
     chunk_subscriptions: Res<ChunkSubscriptions>,
-    players: Query<(Entity, &ChunkPosition), With<Player>>,
-    mut mob_caps: Query<&mut MobCap>,
+    players: Query<(&Transform, &ChunkPosition), With<Player>>,
+    mob_caps: Query<&MobCap>,
     mut rng: Local<Rng>,
 ) {
-    'outer: for (player_entity, chunk_position) in players.iter() {
-        let mut combined_cap = MobCap::combined(&chunk_subscriptions, &mob_caps, chunk_position);
-        if combined_cap.at_hostile_capacity() {
+    for (_, chunk_position) in players.iter() {
+        let combined_cap = MobCap::combined(&chunk_subscriptions, &mob_caps, chunk_position);
+
+        let range = UniformDistribution::<i32>::new(-3, 3);
+        let offset = IVec3::new(
+            range.sample(&mut rng),
+            range.sample(&mut rng),
+            range.sample(&mut rng),
+        );
+        let spawn_chunk = *chunk_position + ChunkPosition::from(offset * Chunk::SIZE as i32);
+        let underground = spawn_chunk.y < 0;
+
+        // Hostile mobs are only spawned if they're underground or it's night time
+        if !underground && !clock.is_night() {
             continue;
         }
 
-        let mut mob_cap = mob_caps.get_mut(player_entity).unwrap();
-
-        // Hostile mobs are spawned in the chunks that are 2 chunks away from the chunk the player is in.
-        // This ensures no mob can be spawned directly in front of the player
-        let face = rng.next_usize() % 6;
-        let range = UniformDistribution::<i32>::new(-2, 2);
-        let offset = match face {
-            0 => IVec3::new(range.sample(&mut rng), 2, range.sample(&mut rng)),
-            1 => IVec3::new(range.sample(&mut rng), -2, range.sample(&mut rng)),
-            2 => IVec3::new(2, range.sample(&mut rng), range.sample(&mut rng)),
-            3 => IVec3::new(-2, range.sample(&mut rng), range.sample(&mut rng)),
-            4 => IVec3::new(range.sample(&mut rng), range.sample(&mut rng), 2),
-            5 => IVec3::new(range.sample(&mut rng), range.sample(&mut rng), -2),
-            _ => unreachable!(),
-        };
-        let spawn_chunk = *chunk_position + ChunkPosition::from(offset * Chunk::SIZE as i32);
-
-        // Hostile mobs are only spawned if they're underground or it's night time
-        if spawn_chunk.y >= 0 && !clock.is_night() {
-            continue 'outer;
+        if combined_cap.at_capacity(MobKind::Hostile, underground) {
+            continue;
         }
 
         let Some(chunk) = world_map.get_chunk(&spawn_chunk) else {
@@ -426,31 +475,78 @@ fn spawn_hostile_random_mobs(
         for _ in 0..group_size {
             let x = rng.next_usize() % Chunk::SIZE;
             let z = rng.next_usize() % Chunk::SIZE;
-            let mut spawn_position =
-                BlockPosition::from(spawn_chunk) + BlockPosition::new(x as i32, 0, z as i32);
 
             let Some((y, _)) = surface[[x, z]] else {
-                continue 'outer;
+                continue;
             };
-            spawn_position.y += y as i32;
+
+            let block_position = BlockPosition::from(spawn_chunk)
+                + BlockPosition::new(x as i32, y as i32 + 1, z as i32);
+            if world_map.get_block(block_position + IVec3::Y) != Some(air) {
+                continue;
+            }
+
+            let spawn_position = block_position.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
+
+            let nearest_player = chunk_subscriptions
+                .get_subscribers(&spawn_chunk)
+                .into_iter()
+                .flatten()
+                .filter_map(|player| players.get(*player).ok())
+                .map(|(transform, _)| transform.translation.distance_squared(spawn_position))
+                .fold(f64::MAX, f64::min);
+            if nearest_player < MIN_DISTANCE || nearest_player >= MAX_DISTANCE {
+                continue;
+            }
 
             let mut entity_commands = commands.spawn((
                 Mob::new(mob_id),
-                RandomMobType::Hostile {
-                    owner: player_entity,
-                },
-                Transform::from_translation(spawn_position.as_dvec3() + DVec3::new(0.5, 1.0, 0.5)),
+                Transform::from_translation(spawn_position),
             ));
 
             (mob_config.spawn_function)(&mut entity_commands);
+        }
+    }
+}
 
-            mob_cap.hostile += 1;
-            combined_cap.hostile += 1;
+// Assigns new mobs to the closest player's cap for the lifetime of the mob.
+fn increment_mob_caps(
+    mobs: Res<Mobs>,
+    chunk_subscriptions: Res<ChunkSubscriptions>,
+    mut mob_query: Query<(&mut Mob, &Transform), Added<Mob>>,
+    mut player_query: Query<(&Transform, &mut MobCap), With<Player>>,
+) {
+    for (mut mob, mob_transform) in mob_query.iter_mut() {
+        let chunk_position = ChunkPosition::from(mob_transform.translation);
 
-            if combined_cap.at_hostile_capacity() {
-                continue 'outer;
+        let mut closest_player = None;
+        let mut closest_distance = f64::MAX;
+        for player_entity in chunk_subscriptions
+            .get_subscribers(&chunk_position)
+            .into_iter()
+            .flatten()
+        {
+            let Ok((player_transform, _)) = player_query.get(*player_entity) else {
+                continue;
+            };
+            let distance = player_transform
+                .translation
+                .distance_squared(mob_transform.translation);
+            if distance < closest_distance {
+                closest_player = Some(*player_entity);
+                closest_distance = distance;
             }
         }
+
+        let Some(owner) = closest_player else {
+            continue;
+        };
+
+        mob.owner = owner;
+        mob.underground = chunk_position.y < 0;
+
+        let (_, mut mob_cap) = player_query.get_mut(owner).unwrap();
+        mob_cap.add(mobs.get_config(mob.id).kind, mob.underground);
     }
 }
 
@@ -484,26 +580,17 @@ fn despawn_mobs(
 
 fn remove_despawned_mobs(
     mut commands: Commands,
-    mob_query: Query<(Entity, &Mob, Option<&RandomMobType>), Changed<Mob>>,
+    mobs: Res<Mobs>,
+    mob_query: Query<(Entity, &Mob), Changed<Mob>>,
     mut mob_caps: Query<&mut MobCap>,
 ) {
-    for (entity, mob, maybe_mob_type) in mob_query.iter() {
+    for (entity, mob) in mob_query.iter() {
         if !mob.despawn {
             continue;
         }
 
-        match maybe_mob_type {
-            Some(RandomMobType::Hostile { owner }) => {
-                if let Ok(mut mob_cap) = mob_caps.get_mut(*owner) {
-                    mob_cap.hostile = mob_cap.hostile.saturating_sub(1);
-                }
-            }
-            Some(RandomMobType::Friendly { owner }) => {
-                if let Ok(mut mob_cap) = mob_caps.get_mut(*owner) {
-                    mob_cap.friendly = mob_cap.friendly.saturating_sub(1);
-                }
-            }
-            None => (),
+        if let Ok(mut mob_cap) = mob_caps.get_mut(mob.owner) {
+            mob_cap.remove(mobs.get_config(mob.id).kind, mob.underground);
         }
 
         commands.entity(entity).despawn();

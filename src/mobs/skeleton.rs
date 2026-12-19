@@ -16,8 +16,8 @@ use crate::{
 };
 
 use super::{
-    MobAnimations, MobConfig, MobHead, MobHealth, MobSoundCollection, Mobs, RandomMobs, Target,
-    Wanderer, pathfinding::PathFinder,
+    MobAnimations, MobConfig, MobHead, MobHealth, MobKind, MobSoundCollection, Mobs, RandomMobs,
+    Target, Wanderer, pathfinding::PathFinder,
 };
 
 pub struct SkeletonPlugin;
@@ -112,6 +112,7 @@ fn setup(
     let bone = items.get_id("bone").unwrap();
     let arrow = items.get_id("arrow").unwrap();
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Hostile,
         spawn_function: Box::new(spawn_skeleton),
         sounds,
         drop_tables: vec![

@@ -18,8 +18,8 @@ use crate::{
 };
 
 use super::{
-    Mob, MobAnimations, MobConfig, MobHealth, MobSoundCollection, Mobs, RandomMobs, Wanderer,
-    pathfinding::PathFinder,
+    Mob, MobAnimations, MobConfig, MobHealth, MobKind, MobSoundCollection, Mobs, RandomMobs,
+    Wanderer, pathfinding::PathFinder,
 };
 
 pub struct ZombiePlugin;
@@ -122,6 +122,7 @@ fn setup(
 
     let feather = items.get_id("feather").unwrap();
     let mob_id = mobs.add_mob(MobConfig {
+        kind: MobKind::Hostile,
         spawn_function: Box::new(spawn_zombie),
         sounds,
         drop_tables: vec![DropTable::new(1.0, &[(feather, 1.0, 0, 2)]).unwrap()],
