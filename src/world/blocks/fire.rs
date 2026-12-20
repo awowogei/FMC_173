@@ -8,7 +8,7 @@ use fmc::{
     players::Player,
     prelude::*,
     random::Rng,
-    world::{BlockUpdate, ChangedBlockEvent, ScheduledTick, TickSchedule, WorldMap},
+    world::{BlockTick, BlockTicks, BlockUpdate, ChangedBlockEvent, TickMode, WorldMap},
 };
 
 use crate::{
@@ -25,6 +25,7 @@ impl Plugin for FirePlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Ignition>()
             .add_block_contact::<Fire>()
+            .add_block_tick::<Fire>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
@@ -88,7 +89,7 @@ impl Fire {
 fn setup(
     mut commands: Commands,
     blocks: Res<Blocks>,
-    mut tick_schedule: ResMut<TickSchedule>,
+    mut block_ticks: ResMut<BlockTicks>,
     mut contact_registry: ResMut<BlockContactRegistry>,
 ) {
     let mut config = FireConfig {
@@ -111,7 +112,13 @@ fn setup(
         ("fire_4_ceiling", [true; 4], true),
     ] {
         let block_id = blocks.get_id(name);
-        tick_schedule.tick_on_load(block_id);
+        block_ticks.register::<Fire>(
+            block_id,
+            TickMode::Repeat {
+                min_seconds: TICK_INTERVAL * 0.5,
+                max_seconds: TICK_INTERVAL * 1.5,
+            },
+        );
         contact_registry.register::<Fire>(block_id);
         config.add(block_id, Fire { sides, ceiling });
     }
@@ -284,10 +291,6 @@ fn entity_burn(
     }
 }
 
-fn tick_delay(rng: &mut Rng) -> Duration {
-    Duration::from_secs_f32(TICK_INTERVAL * (0.5 + rng.next_f32()))
-}
-
 fn ignite(
     blocks: Res<Blocks>,
     config: Res<FireConfig>,
@@ -317,10 +320,8 @@ fn ignite(
 fn update_fire(
     blocks: Res<Blocks>,
     config: Res<FireConfig>,
-    mut tick_schedule: ResMut<TickSchedule>,
     mut changed_blocks: MessageReader<ChangedBlockEvent>,
     mut block_update_writer: MessageWriter<BlockUpdate>,
-    mut rng: Local<Rng>,
 ) {
     for changed_block in changed_blocks.read() {
         for fire_offset in [
@@ -350,19 +351,16 @@ fn update_fire(
             };
 
             let faces = current.update(is_burning);
-            let position = changed_block.position + fire_offset;
 
             let (new_id, new_state) = config.to_block(faces).unwrap_or((config.air, None));
 
             if new_id != block_id || new_state != block_state {
                 block_update_writer.write(BlockUpdate::Replace {
-                    position,
+                    position: changed_block.position + fire_offset,
                     block_id: new_id,
                     block_state: new_state,
                     block_data: None,
                 });
-            } else if !tick_schedule.is_scheduled(position) {
-                tick_schedule.schedule(position, block_id, tick_delay(&mut rng));
             }
         }
     }
@@ -372,17 +370,12 @@ fn block_burn(
     blocks: Res<Blocks>,
     config: Res<FireConfig>,
     world_map: Res<WorldMap>,
-    mut tick_schedule: ResMut<TickSchedule>,
-    mut ticks: MessageReader<ScheduledTick>,
+    mut ticks: MessageReader<BlockTick<Fire>>,
     mut ignition_writer: MessageWriter<Ignition>,
     mut block_update_writer: MessageWriter<BlockUpdate>,
     mut rng: Local<Rng>,
 ) {
     for tick in ticks.read() {
-        if config.from_block(tick.block_id, None).is_none() {
-            continue;
-        }
-
         for direction in BlockFace::iter() {
             let position = tick.position + direction.offset();
 
@@ -427,7 +420,5 @@ fn block_burn(
                 });
             }
         }
-
-        tick_schedule.schedule(tick.position, tick.block_id, tick_delay(&mut rng));
     }
 }

@@ -22,6 +22,7 @@ mod crafting_table;
 mod door;
 pub mod fire;
 mod furnace;
+mod grass;
 pub mod tnt;
 mod torch;
 pub mod water;
@@ -45,6 +46,7 @@ impl Plugin for BlocksPlugin {
         .add_plugins(door::DoorPlugin)
         .add_plugins(fire::FirePlugin)
         .add_plugins(tnt::TntPlugin)
+        .add_plugins(grass::GrassPlugin)
         .add_plugins(wheat::WheatPlugin);
     }
 }
