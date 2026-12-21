@@ -51,24 +51,35 @@ impl Default for PlayerVelocity {
 pub(super) fn update_velocity(
     mut player_query: Query<&mut PlayerVelocity, With<Player>>,
     mut position_events: MessageReader<NetworkMessage<messages::PlayerPosition>>,
+    mut latest_positions: Local<HashMap<Entity, (DVec3, bool)>>,
 ) {
     for position_update in position_events.read() {
-        let Ok(mut player_velocity) = player_query.get_mut(position_update.player_entity) else {
+        latest_positions
+            .entry(position_update.player_entity)
+            .and_modify(|(position, has_stopped)| {
+                *has_stopped = position_update.position == *position;
+                *position = position_update.position;
+            })
+            .or_insert((position_update.position, false));
+    }
+
+    for (player_entity, (position, has_stopped)) in latest_positions.drain() {
+        let Ok(mut player_velocity) = player_query.get_mut(player_entity) else {
             continue;
         };
 
         let now = std::time::Instant::now();
-        let velocity = (position_update.position - player_velocity.last_position)
+        let velocity = (position - player_velocity.last_position)
             / now
                 .duration_since(player_velocity.last_update)
                 .as_secs_f64();
 
-        player_velocity.velocity = if velocity.is_finite() {
+        player_velocity.velocity = if velocity.is_finite() && !has_stopped {
             velocity
         } else {
             DVec3::ZERO
         };
-        player_velocity.last_position = position_update.position;
+        player_velocity.last_position = position;
         player_velocity.last_update = now;
     }
 }
