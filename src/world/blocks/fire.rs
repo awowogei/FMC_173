@@ -232,11 +232,9 @@ fn entity_burn(
                 commands
                     .spawn((
                         Particle {
-                            texture: "blocks/fire_0.png".to_owned(),
+                            material: "fire".to_owned(),
+                            texture: None,
                             color: Vec4::ONE,
-                            animation_duration: Some(3.2),
-                            vertical_billboard: true,
-                            unlit: true,
                         },
                         Transform {
                             translation: DVec3::new(0.0, height, depth),

@@ -1,0 +1,7 @@
+{
+    "texture": "particles/snow.png",
+    "texture_count": 16,
+    "unlit": true,
+    "spin": 0.8,
+    "fade_distance": [9.0, 14.5]
+}

@@ -10,7 +10,7 @@ use fmc::{
     random::Rng,
 };
 
-use crate::world::height_map::HeightMap;
+use crate::{players::PlayerVelocity, world::height_map::HeightMap};
 
 const OVERCAST_SHADER_SLOT: u32 = 1;
 const TRANSITION_TIME: f32 = 10.0;
@@ -20,7 +20,7 @@ pub struct WeatherPlugin;
 impl Plugin for WeatherPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Weather>()
-            .add_command::<RainCommand>()
+            .add_command::<WeatherCommand>()
             .add_systems(
                 Update,
                 (
@@ -28,15 +28,24 @@ impl Plugin for WeatherPlugin {
                     handle_wind,
                     update_overcast,
                     update_rain,
+                    update_snow,
                     play_rain_sound,
                 ),
             );
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Precipitation {
+    #[default]
+    Rain,
+    Snow,
+}
+
 #[derive(Resource, Default)]
 pub struct Weather {
-    pub is_raining: bool,
+    pub is_precipitating: bool,
+    pub precipitation: Precipitation,
     /// Wind velocity
     pub wind: Vec3,
     /// How overcast it is in percent
@@ -45,6 +54,20 @@ pub struct Weather {
 
 impl Weather {
     fn rain(&self) -> f32 {
+        match self.precipitation {
+            Precipitation::Rain => self.intensity(),
+            Precipitation::Snow => 0.0,
+        }
+    }
+
+    fn snow(&self) -> f32 {
+        match self.precipitation {
+            Precipitation::Rain => 0.0,
+            Precipitation::Snow => (7.0 * self.overcast).exp_m1() / 7.0_f32.exp_m1(),
+        }
+    }
+
+    fn intensity(&self) -> f32 {
         // Rain is delayed by a lot and ramps up exponentially so you get a few drops first for a
         // long time, before you get instantly drenched.
         let progress = ((self.overcast - 0.3) / 0.7).max(0.0);
@@ -64,23 +87,45 @@ fn handle_wind(net: Res<Server>, weather: Res<Weather>, new_players: Query<Entit
 }
 
 #[derive(Message)]
-struct RainCommand;
+enum WeatherCommand {
+    Toggle,
+    Clear,
+    Start(Precipitation),
+}
 
-impl Command for RainCommand {
+impl Command for WeatherCommand {
     const NAME: &'static str = "weather";
-    const USAGE: &'static str = "weather - Toggle the weather";
+    const USAGE: &'static str = "weather [clear|rain|snow] - Set or toggle the weather";
 
-    fn parse(_source: Entity, _args: &[&str]) -> Result<Self, CommandError> {
-        Ok(Self)
+    fn parse(_source: Entity, args: &[&str]) -> Result<Self, CommandError> {
+        match args {
+            [] => Ok(Self::Toggle),
+            ["clear"] => Ok(Self::Clear),
+            ["rain"] => Ok(Self::Start(Precipitation::Rain)),
+            ["snow"] => Ok(Self::Start(Precipitation::Snow)),
+            [weather] => Err(CommandError::Malformed {
+                reason: format!("invalid weather '{weather}', use clear, rain or snow"),
+            }),
+            _ => Err(CommandError::Malformed {
+                reason: "expected at most one argument".to_owned(),
+            }),
+        }
     }
 }
 
 fn handle_weather_command(
     mut weather: ResMut<Weather>,
-    mut rain_commands: MessageReader<RainCommand>,
+    mut weather_commands: MessageReader<WeatherCommand>,
 ) {
-    for _ in rain_commands.read() {
-        weather.is_raining = !weather.is_raining;
+    for command in weather_commands.read() {
+        match command {
+            WeatherCommand::Toggle => weather.is_precipitating = !weather.is_precipitating,
+            WeatherCommand::Clear => weather.is_precipitating = false,
+            WeatherCommand::Start(precipitation) => {
+                weather.is_precipitating = true;
+                weather.precipitation = *precipitation;
+            }
+        }
     }
 }
 
@@ -139,7 +184,7 @@ fn update_rain(
                 position: transform.translation(),
                 rotation: Quat::IDENTITY,
                 effect: rain_effect,
-                textures: (1..=8).map(|i| format!("particles/rain_{i}.png")).collect(),
+                texture: None,
                 color: RAIN_COLOR,
                 interval: [interval, interval],
             },
@@ -152,8 +197,119 @@ fn update_rain(
                 position: transform.translation().with_y(0.875),
                 rotation: Quat::IDENTITY,
                 effect: ripple_effect,
-                textures: vec!["particles/ripple.png".to_owned()],
+                texture: None,
                 color: RAIN_COLOR,
+                interval: [interval, interval],
+            },
+        );
+    }
+}
+
+#[derive(Component)]
+struct Snow {
+    block_position: BlockPosition,
+    transition_step: u32,
+    speed: u32,
+}
+
+fn update_snow(
+    mut commands: Commands,
+    net: Res<Server>,
+    weather: Res<Weather>,
+    particle_effects: Res<ParticleEffects>,
+    mut players: Query<
+        (Entity, &GlobalTransform, &PlayerVelocity, Option<&mut Snow>),
+        With<Player>,
+    >,
+) {
+    let (Some(snow_effect), Some(snow_front_effect)) = (
+        particle_effects.get_id("snow"),
+        particle_effects.get_id("snow_front"),
+    ) else {
+        panic!("Missing snow and snow_front particle effects");
+    };
+
+    let transition_step = (weather.overcast * TRANSITION_TIME / 0.25) as u32;
+
+    for (player, transform, player_velocity, snow) in players.iter_mut() {
+        let snow_id = u32::MAX / 2 - player.index_u32();
+        let snow_front_id = u32::MAX / 2 + 1 + player.index_u32();
+
+        if weather.snow() == 0.0 {
+            if snow.is_some() {
+                commands.entity(player).remove::<Snow>();
+                net.send_one(player, messages::DeleteParticleEmitter { id: snow_id });
+                net.send_one(
+                    player,
+                    messages::DeleteParticleEmitter { id: snow_front_id },
+                );
+            }
+            continue;
+        }
+
+        const MAX_SNOW_SPEED: f64 = 22.0;
+        let position = transform.translation();
+        let block_position = BlockPosition::from(position);
+        let speed = player_velocity
+            .velocity
+            .length()
+            .min(MAX_SNOW_SPEED)
+            .round() as u32;
+
+        match snow {
+            Some(mut snow) => {
+                if snow.block_position == block_position
+                    && snow.transition_step == transition_step
+                    && snow.speed == speed
+                {
+                    continue;
+                }
+                snow.block_position = block_position;
+                snow.transition_step = transition_step;
+                snow.speed = speed;
+            }
+            None => {
+                commands.entity(player).insert(Snow {
+                    block_position,
+                    transition_step,
+                    speed,
+                });
+            }
+        }
+
+        let interval = 0.026 / weather.snow();
+        net.send_one(
+            player,
+            messages::ParticleEmitter {
+                id: snow_id,
+                position,
+                rotation: Quat::IDENTITY,
+                effect: snow_effect,
+                texture: None,
+                color: Vec4::ONE,
+                interval: [interval, interval],
+            },
+        );
+
+        if speed == 0 {
+            net.send_one(
+                player,
+                messages::DeleteParticleEmitter { id: snow_front_id },
+            );
+            continue;
+        }
+
+        const SNOW_FRONT_INTERVAL: f32 = 0.025;
+        let interval = SNOW_FRONT_INTERVAL / weather.snow() / speed as f32;
+        net.send_one(
+            player,
+            messages::ParticleEmitter {
+                id: snow_front_id,
+                position,
+                rotation: Quat::IDENTITY,
+                effect: snow_front_effect,
+                texture: None,
+                color: Vec4::ONE,
                 interval: [interval, interval],
             },
         );
@@ -166,7 +322,7 @@ fn update_overcast(
     mut weather: ResMut<Weather>,
     new_players: Query<Entity, Added<Player>>,
 ) {
-    let target = if weather.is_raining { 1.0 } else { 0.0 };
+    let target = if weather.is_precipitating { 1.0 } else { 0.0 };
     let is_changing = weather.overcast != target;
 
     if is_changing {

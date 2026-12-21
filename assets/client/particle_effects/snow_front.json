@@ -1,0 +1,27 @@
+{
+    "material": "snow",
+    "position": {
+        "shape": "sphere",
+        "center": [0.0, 1.6, 0.0],
+        "radius": 16.0,
+        "sampling": "surface"
+    },
+    "velocity": {
+        "shape": "sphere",
+        "center": [0.0, 1000.0, 0.0],
+        "speed": [1.5, 2.0],
+        "wind": 1.0
+    },
+    "count": 10,
+    "lifetime": [15.0, 15.0],
+    "acceleration": [0.0, -0.8, 0.0],
+    "friction": [0.4, 0.4, 0.4],
+    "collision": false,
+    "size_range": [1.5, 1.5],
+    "terrain": "above",
+    "death": {
+        "collision": true,
+        "min_density": 0.5,
+        "distance": 16.5
+    }
+}

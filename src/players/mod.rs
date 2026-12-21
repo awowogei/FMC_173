@@ -39,6 +39,7 @@ mod movement;
 pub use hand::{HandHits, HandInteractions, HandSystems};
 pub use health::{HealEvent, Health, HealthUpdate, PlayerDamageEvent};
 pub use inventory::{Equipment, Inventory};
+pub use movement::PlayerVelocity;
 
 pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
@@ -195,6 +196,7 @@ struct PlayerBundle {
     pub game_mode: GameMode,
     pub mob_cap: MobCap,
     hand: hand::Hand,
+    velocity: PlayerVelocity,
 }
 
 impl PlayerBundle {
@@ -219,6 +221,7 @@ impl Default for PlayerBundle {
             game_mode: GameMode::default(),
             mob_cap: MobCap::default(),
             hand: hand::Hand::default(),
+            velocity: PlayerVelocity::default(),
         }
     }
 }

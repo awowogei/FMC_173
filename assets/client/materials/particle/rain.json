@@ -1,0 +1,5 @@
+{
+    "texture": "particles/rain.png",
+    "texture_count": 8,
+    "billboard": "velocity"
+}

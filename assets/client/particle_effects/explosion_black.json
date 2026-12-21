@@ -1,4 +1,5 @@
 {
+    "material": "smoke",
     "position": {
         "shape": "sphere",
         "center": [0.0, 0.0, 0.0],

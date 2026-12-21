@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{interfaces::InterfaceVisibility, items::DroppedItem};
 
-use super::{Equipment, GameMode, Inventory, RespawnEvent, movement::MovementPluginPacket};
+use super::{
+    Equipment, GameMode, Inventory, RespawnEvent,
+    movement::{MovementPluginPacket, PlayerVelocity, update_velocity},
+};
 
 pub struct HealthPlugin;
 impl Plugin for HealthPlugin {
@@ -26,7 +29,7 @@ impl Plugin for HealthPlugin {
                 Update,
                 (
                     change_health,
-                    fall_damage.before(change_health),
+                    fall_damage.after(update_velocity).before(change_health),
                     respawn_button,
                 ),
             );
@@ -116,7 +119,6 @@ pub struct HealEvent {
 struct FallDamage {
     hearts: u32,
     last_position: DVec3,
-    last_update: std::time::Instant,
 }
 
 impl Default for FallDamage {
@@ -125,29 +127,22 @@ impl Default for FallDamage {
             hearts: 0,
             // Start at the bottom so it doesn't trigger accidentally
             last_position: DVec3::MIN,
-            last_update: std::time::Instant::now(),
         }
     }
 }
 
 fn fall_damage(
-    mut fall_damage_query: Query<&mut FallDamage, With<Player>>,
+    mut fall_damage_query: Query<(&mut FallDamage, &PlayerVelocity), With<Player>>,
     mut position_events: MessageReader<NetworkMessage<messages::PlayerPosition>>,
     mut damage_events: MessageWriter<PlayerDamageEvent>,
 ) {
     for position_update in position_events.read() {
-        let mut fall_damage = fall_damage_query
+        let (mut fall_damage, player_velocity) = fall_damage_query
             .get_mut(position_update.player_entity)
             .unwrap();
 
         let position = position_update.position;
-
-        let now = std::time::Instant::now();
-        // TODO: The velocity is not stable when falling? Varies greatly from values of -8 to -3
-        // to -20 where it should be either strictly increasing or decreasing
-        // This will sometimes cause fall damage to be negated.
-        let velocity = (position.y - fall_damage.last_position.y)
-            / now.duration_since(fall_damage.last_update).as_secs_f64();
+        let velocity = player_velocity.velocity.y;
         if velocity > -0.1 {
             if fall_damage.hearts.saturating_sub(3) != 0 {
                 damage_events.write(PlayerDamageEvent {
@@ -166,7 +161,6 @@ fn fall_damage(
         }
 
         fall_damage.last_position = position;
-        fall_damage.last_update = now;
     }
 }
 

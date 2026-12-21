@@ -1,4 +1,5 @@
 {
+    "material": "ripple",
     "position": {
         "shape": "circle",
         "center": [0.0, 0.02, 0.0],
@@ -15,6 +16,5 @@
     "acceleration": [0.0, 0.0, 0.0],
     "friction": [0.0, 0.0, 0.0],
     "collision": false,
-    "size_range": [1.0, 1.0],
-    "billboard": "horizontal"
+    "size_range": [1.0, 1.0]
 }

@@ -274,7 +274,8 @@ fn block_mining(
                 let block_face_offset = block_face.offset().as_dvec3() * 0.15;
 
                 particles.spawn(
-                    ParticleEffect::new("block_hit", [texture])
+                    ParticleEffect::new("block_hit")
+                        .with_texture(texture)
                         .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
                     Transform {
                         translation: hit_position + block_face_offset,
@@ -326,7 +327,8 @@ fn block_mining(
 
             if let Some(texture) = block_config.particle_texture(BlockFace::Bottom) {
                 particles.spawn(
-                    ParticleEffect::new("block_break", [texture])
+                    ParticleEffect::new("block_break")
+                        .with_texture(texture)
                         .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
                     Transform::from_translation(position),
                 );

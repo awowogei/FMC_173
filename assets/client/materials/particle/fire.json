@@ -1,0 +1,6 @@
+{
+    "texture": "blocks/fire_0.png",
+    "billboard": "vertical",
+    "unlit": true,
+    "animation_duration": 3.2
+}

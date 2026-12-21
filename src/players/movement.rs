@@ -1,13 +1,14 @@
 use fmc::{
     blocks::BlockPosition,
+    math::DVec3,
     models::{AnimationPlayer, Model, ModelId, ModelSystems, Models},
-    networking::Server,
+    networking::{NetworkMessage, Server},
     physics::Friction,
     physics::{Collider, shapes::Aabb},
     players::{Camera, Player},
     plugins::PluginMessage,
     prelude::*,
-    protocol::plugins::PluginPacket,
+    protocol::{messages, plugins::PluginPacket},
     visibility::EntityMap,
     world::{
         ChangedBlockEvent, ChunkLoadEvent, ChunkSubscriptions, WorldMap,
@@ -24,8 +25,51 @@ pub(super) struct MovementPlugin;
 impl Plugin for MovementPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugin_message::<MovementUpdate>()
-            .add_systems(Update, (send_setup, movement_animations))
+            .add_systems(Update, (send_setup, movement_animations, update_velocity))
             .add_systems(Last, send_block_models.after(ModelSystems));
+    }
+}
+
+/// Velocity of the player, measured from the position updates the client sends.
+#[derive(Component)]
+pub struct PlayerVelocity {
+    pub velocity: DVec3,
+    last_position: DVec3,
+    last_update: std::time::Instant,
+}
+
+impl Default for PlayerVelocity {
+    fn default() -> Self {
+        Self {
+            velocity: DVec3::ZERO,
+            last_position: DVec3::MIN,
+            last_update: std::time::Instant::now(),
+        }
+    }
+}
+
+pub(super) fn update_velocity(
+    mut player_query: Query<&mut PlayerVelocity, With<Player>>,
+    mut position_events: MessageReader<NetworkMessage<messages::PlayerPosition>>,
+) {
+    for position_update in position_events.read() {
+        let Ok(mut player_velocity) = player_query.get_mut(position_update.player_entity) else {
+            continue;
+        };
+
+        let now = std::time::Instant::now();
+        let velocity = (position_update.position - player_velocity.last_position)
+            / now
+                .duration_since(player_velocity.last_update)
+                .as_secs_f64();
+
+        player_velocity.velocity = if velocity.is_finite() {
+            velocity
+        } else {
+            DVec3::ZERO
+        };
+        player_velocity.last_position = position_update.position;
+        player_velocity.last_update = now;
     }
 }
 
