@@ -21,7 +21,7 @@ use fmc::{
 use crate::{
     items::{DroppedItem, ItemAction, ItemEvent, ItemEvents, ItemSystems, Items},
     players::Inventory,
-    world::blocks::{BlockConfig, Blocks},
+    world::blocks::{BlockConfig, BlockMaterials, Blocks},
 };
 
 pub struct HandPlugin;
@@ -205,6 +205,7 @@ fn block_mining(
     mut commands: Commands,
     time: Res<Time>,
     blocks: Res<Blocks>,
+    block_materials: Res<BlockMaterials>,
     audio: AudioPlayer,
     particles: ParticleSpawner,
     items: Res<Items>,
@@ -269,14 +270,18 @@ fn block_mining(
             let hit_position =
                 transform.translation() + camera.offset + camera.forward() * distance;
 
-            if let Some(texture) = block_config.particle_texture(block_face) {
+            if let Some(texture) = block_config.particle_texture(block_face)
+                && let Some(material_name) = &block_config.material
+                && let Some(material) = block_materials.get(material_name)
+            {
                 // Need to offset so the particle's aabb won't be inside the block
                 let block_face_offset = block_face.offset().as_dvec3() * 0.15;
 
                 particles.spawn(
                     ParticleEffect::new("block_hit")
                         .with_texture(texture)
-                        .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
+                        .with_color(material.base_color)
+                        .with_overlay_color(material.overlay_color),
                     Transform {
                         translation: hit_position + block_face_offset,
                         rotation: block_face.to_quat(),
@@ -325,11 +330,15 @@ fn block_mining(
         if breaking_block.progress >= 1.0 {
             let position = mined.block_position.as_dvec3() + DVec3::splat(0.5);
 
-            if let Some(texture) = block_config.particle_texture(BlockFace::Bottom) {
+            if let Some(texture) = block_config.particle_texture(BlockFace::Bottom)
+                && let Some(material_name) = &block_config.material
+                && let Some(material) = block_materials.get(material_name)
+            {
                 particles.spawn(
                     ParticleEffect::new("block_break")
                         .with_texture(texture)
-                        .with_color(block_config.particle_color().unwrap_or(Vec4::ONE)),
+                        .with_color(material.base_color)
+                        .with_overlay_color(material.overlay_color),
                     Transform::from_translation(position),
                 );
             }

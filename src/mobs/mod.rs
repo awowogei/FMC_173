@@ -801,7 +801,7 @@ fn damage_mobs(
             health.set_invincible(INVINCIBILITY_TIME as f32);
         }
 
-        color.set("damage", Vec4::new(1.0, 0.75, 0.75, 1.0));
+        color.set("damage", Vec4::new(1.0, 0.52, 0.52, 1.0));
 
         if health.is_dead() && !config.sounds.death.is_empty() {
             let sound_index = rng.next_usize() % config.sounds.death.len();

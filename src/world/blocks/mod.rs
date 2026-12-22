@@ -162,18 +162,14 @@ fn load_blocks(
             None
         };
 
-        let particle_color = json
-            .material
-            .as_ref()
-            .and_then(|material_name| materials.get(material_name))
-            .map(|material| {
-                Vec4::new(
-                    material.base_color.red,
-                    material.base_color.green,
-                    material.base_color.blue,
-                    material.base_color.alpha,
-                )
-            });
+        if let Some(material_name) = &json.material {
+            if materials.get(material_name).is_none() {
+                panic!(
+                    "Failed to read 'material' field for block '{}' under {}\nError: No block material by the name {}",
+                    &event.name, BLOCK_CONFIG_PATH, material_name
+                );
+            }
+        }
 
         ids.insert(event.name.clone(), event.block_id);
         configs[event.block_id as usize] = Some(BlockConfig {
@@ -193,17 +189,18 @@ fn load_blocks(
             drop,
             sound: json.sound,
             particle_textures,
-            particle_color,
+            material: json.material,
         });
     }
 
+    commands.insert_resource(materials);
     commands.insert_resource(Blocks {
         configs: configs.into_iter().flatten().collect(),
         ids,
     });
 }
 
-fn load_block_materials() -> HashMap<String, BlockMaterial> {
+fn load_block_materials() -> BlockMaterials {
     let mut materials = HashMap::new();
 
     let directory = match std::fs::read_dir(BLOCK_MATERIAL_PATH) {
@@ -238,7 +235,7 @@ fn load_block_materials() -> HashMap<String, BlockMaterial> {
             ),
         };
 
-        let material: BlockMaterial = match serde_json::from_str(&contents) {
+        let json: BlockMaterialJson = match serde_json::from_str(&contents) {
             Ok(c) => c,
             Err(e) => panic!(
                 "Failed to read material configuration at path: '{}'\nError: {}",
@@ -247,10 +244,37 @@ fn load_block_materials() -> HashMap<String, BlockMaterial> {
             ),
         };
 
-        materials.insert(material_name, material);
+        materials.insert(
+            material_name,
+            BlockMaterial {
+                base_color: json.base_color.into(),
+                overlay_color: json.overlay_color.into(),
+            },
+        );
     }
 
-    return materials;
+    return BlockMaterials { materials };
+}
+
+/// The materials blocks are rendered with, by name.
+#[derive(Resource)]
+pub struct BlockMaterials {
+    materials: HashMap<String, BlockMaterial>,
+}
+
+impl BlockMaterials {
+    pub fn get(&self, material_name: &str) -> Option<&BlockMaterial> {
+        return self.materials.get(material_name);
+    }
+
+    pub fn get_mut(&mut self, material_name: &str) -> Option<&mut BlockMaterial> {
+        return self.materials.get_mut(material_name);
+    }
+}
+
+pub struct BlockMaterial {
+    pub base_color: Vec4,
+    pub overlay_color: Vec4,
 }
 
 /// The configurations and ids of the blocks in the game.
@@ -322,7 +346,8 @@ pub struct BlockConfig {
     pub sound: Sounds,
     /// Texture path for each face used for particles when breaking blocks
     particle_textures: Option<BlockFaceTextures>,
-    particle_color: Option<Vec4>,
+    /// Name of the block's material, see [`BlockMaterials`]. None if the block is a model.
+    pub material: Option<String>,
 }
 
 impl BlockConfig {
@@ -368,10 +393,6 @@ impl BlockConfig {
         } else {
             None
         }
-    }
-
-    pub fn particle_color(&self) -> Option<Vec4> {
-        return self.particle_color;
     }
 }
 
@@ -505,6 +526,7 @@ impl Sounds {
     }
 }
 
+// srgb color
 #[derive(Deserialize)]
 struct Color {
     red: f32,
@@ -513,16 +535,42 @@ struct Color {
     alpha: f32,
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
-struct BlockMaterial {
-    base_color: Color,
+impl From<Color> for Vec4 {
+    fn from(color: Color) -> Self {
+        fn to_linear(channel: f32) -> f32 {
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        }
+
+        Vec4::new(
+            to_linear(color.red),
+            to_linear(color.green),
+            to_linear(color.blue),
+            color.alpha,
+        )
+    }
 }
 
-impl Default for BlockMaterial {
+#[derive(Deserialize)]
+#[serde(default)]
+struct BlockMaterialJson {
+    base_color: Color,
+    overlay_color: Color,
+}
+
+impl Default for BlockMaterialJson {
     fn default() -> Self {
         Self {
             base_color: Color {
+                red: 1.0,
+                green: 1.0,
+                blue: 1.0,
+                alpha: 1.0,
+            },
+            overlay_color: Color {
                 red: 1.0,
                 green: 1.0,
                 blue: 1.0,

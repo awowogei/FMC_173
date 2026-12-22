@@ -1,6 +1,7 @@
 {
     "parent": "default_block.json",
     "name": "grass",
+    "material": "grass",
     "flammable": {
         "sides": false,
         "bottom": false,

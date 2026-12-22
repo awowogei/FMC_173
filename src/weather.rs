@@ -10,9 +10,13 @@ use fmc::{
     random::Rng,
 };
 
-use crate::{players::PlayerVelocity, world::height_map::HeightMap};
+use crate::{
+    players::PlayerVelocity,
+    world::{blocks::BlockMaterials, height_map::HeightMap},
+};
 
 const OVERCAST_SHADER_SLOT: u32 = 1;
+const BRIGHTNESS_SHADER_SLOT: u32 = 2;
 const TRANSITION_TIME: f32 = 10.0;
 const RAIN_COLOR: Vec4 = Vec4::new(0.26, 0.44, 0.9, 1.0);
 
@@ -21,6 +25,7 @@ impl Plugin for WeatherPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Weather>()
             .add_command::<WeatherCommand>()
+            .add_systems(Startup, setup)
             .add_systems(
                 Update,
                 (
@@ -29,6 +34,7 @@ impl Plugin for WeatherPlugin {
                     update_overcast,
                     update_rain,
                     update_snow,
+                    update_snow_cover,
                     play_rain_sound,
                 ),
             );
@@ -55,7 +61,12 @@ pub struct Weather {
 impl Weather {
     fn rain(&self) -> f32 {
         match self.precipitation {
-            Precipitation::Rain => self.intensity(),
+            Precipitation::Rain => {
+                // Rain is delayed by a lot and ramps up exponentially so you get a few drops first for a
+                // long time, before you get instantly drenched.
+                let progress = ((self.overcast - 0.3) / 0.7).max(0.0);
+                (7.0 * progress).exp_m1() / 7.0_f32.exp_m1()
+            }
             Precipitation::Snow => 0.0,
         }
     }
@@ -67,11 +78,12 @@ impl Weather {
         }
     }
 
-    fn intensity(&self) -> f32 {
-        // Rain is delayed by a lot and ramps up exponentially so you get a few drops first for a
-        // long time, before you get instantly drenched.
-        let progress = ((self.overcast - 0.3) / 0.7).max(0.0);
-        (7.0 * progress).exp_m1() / 7.0_f32.exp_m1()
+    fn brightness(&self) -> f32 {
+        let overcast_brightness = match self.precipitation {
+            Precipitation::Rain => 0.3,
+            Precipitation::Snow => 0.8,
+        };
+        1.0 - self.overcast * (1.0 - overcast_brightness)
     }
 }
 
@@ -316,6 +328,154 @@ fn update_snow(
     }
 }
 
+// The colors a material fades between as it is covered by snow
+struct SnowMaterial {
+    name: &'static str,
+    base_color: Vec4,
+    snow_base_color: Vec4,
+    overlay_color: Vec4,
+    snow_overlay_color: Vec4,
+    current_base_color: Vec4,
+    current_overlay_color: Vec4,
+}
+
+impl SnowMaterial {
+    fn update(&self) -> [Option<messages::BlockMaterialUpdate>; 2] {
+        let overlay_color = messages::BlockMaterialUpdate::OverlayColor {
+            material: self.name.to_owned(),
+            color: self.current_overlay_color,
+        };
+
+        let base_color = if self.base_color != self.snow_base_color {
+            Some(messages::BlockMaterialUpdate::BaseColor {
+                material: self.name.to_owned(),
+                color: self.current_base_color,
+            })
+        } else {
+            None
+        };
+
+        [Some(overlay_color), base_color]
+    }
+}
+
+#[derive(Resource)]
+struct SnowCover {
+    progress: f32,
+    last_progress: f32,
+    time: f32,
+    materials: Vec<SnowMaterial>,
+}
+
+impl SnowCover {
+    fn apply(&mut self, block_materials: &mut BlockMaterials) {
+        for material in self.materials.iter_mut() {
+            material.current_base_color = material
+                .base_color
+                .lerp(material.snow_base_color, self.progress);
+            material.current_overlay_color = material
+                .overlay_color
+                .lerp(material.snow_overlay_color, self.progress);
+
+            let block_material = block_materials.get_mut(material.name).unwrap();
+            block_material.base_color = material.current_base_color;
+            block_material.overlay_color = material.current_overlay_color;
+        }
+    }
+
+    fn updates(&self) -> impl Iterator<Item = messages::BlockMaterialUpdate> {
+        self.materials
+            .iter()
+            .flat_map(SnowMaterial::update)
+            .flatten()
+    }
+}
+
+fn setup(mut commands: Commands, block_materials: Res<BlockMaterials>) {
+    const SNOW_MATERIALS: [(&str, f32, f32, f32); 4] = [
+        ("grass", 5.0, 1.0, 1.0),
+        ("leaves", 2.5, 0.6, 1.0),
+        ("birch_leaves", 5.0, 0.7, 1.0),
+        ("tall_grass", 5.0, 1.0, 0.52),
+    ];
+
+    let materials = SNOW_MATERIALS.map(|(name, snow_brightness, whiteness, base_brightness)| {
+        let Some(material) = block_materials.get(name) else {
+            panic!("No block material by the name '{name}'");
+        };
+
+        SnowMaterial {
+            name,
+            base_color: material.base_color,
+            snow_base_color: (material.base_color * base_brightness).with_w(material.base_color.w),
+            overlay_color: material.overlay_color,
+            snow_overlay_color: (material.overlay_color.lerp(Vec4::ONE, whiteness)
+                / base_brightness)
+                .with_w(snow_brightness),
+            current_base_color: material.base_color,
+            current_overlay_color: material.overlay_color,
+        }
+    });
+
+    commands.insert_resource(SnowCover {
+        progress: 0.0,
+        last_progress: 0.0,
+        time: 0.0,
+        materials: materials.into_iter().collect(),
+    });
+}
+
+fn update_snow_cover(
+    net: Res<Server>,
+    time: Res<Time>,
+    weather: Res<Weather>,
+    mut snow_cover: ResMut<SnowCover>,
+    mut block_materials: ResMut<BlockMaterials>,
+    new_players: Query<Entity, Added<Player>>,
+) {
+    const FALL_TIME: f32 = 20.0;
+    const COVER_TIME: f32 = 20.0;
+    const MELT_TIME: f32 = 120.0;
+    const MIN_CHANGE: f32 = 1.0 / 128.0;
+
+    let intensity = weather.snow();
+    let change = if intensity > 0.0 {
+        snow_cover.time += time.delta_secs();
+        if snow_cover.time >= FALL_TIME {
+            intensity * time.delta_secs() / COVER_TIME
+        } else {
+            0.0
+        }
+    } else {
+        snow_cover.time = 0.0;
+        -time.delta_secs() / MELT_TIME
+    };
+
+    let progress = (snow_cover.progress + change).clamp(0.0, 1.0);
+    snow_cover.progress = progress;
+
+    let is_settled = progress == 0.0 || progress == 1.0;
+
+    let difference = (progress - snow_cover.last_progress).abs();
+    if difference >= MIN_CHANGE || (is_settled && difference > 0.0) {
+        snow_cover.last_progress = progress;
+
+        snow_cover.apply(&mut block_materials);
+        for material_update in snow_cover.updates() {
+            net.broadcast(material_update);
+        }
+        return;
+    }
+
+    if progress != 0.0 {
+        for player in new_players.iter() {
+            for material_update in snow_cover.updates() {
+                net.send_one(player, material_update);
+            }
+        }
+    }
+}
+
 fn update_overcast(
     net: Res<Server>,
     time: Res<Time>,
@@ -323,7 +483,7 @@ fn update_overcast(
     new_players: Query<Entity, Added<Player>>,
 ) {
     let target = if weather.is_precipitating { 1.0 } else { 0.0 };
-    let is_changing = weather.overcast != target;
+    let is_changing = weather.is_changed() || weather.overcast != target;
 
     if is_changing {
         let max_step = time.delta_secs() / TRANSITION_TIME;
@@ -331,18 +491,26 @@ fn update_overcast(
         weather.overcast += step;
     }
 
-    let shader_data = messages::ShaderData {
-        slot: OVERCAST_SHADER_SLOT,
-        value: weather.overcast.to_bits(),
-    };
+    let shader_data = [
+        (OVERCAST_SHADER_SLOT, weather.overcast),
+        (BRIGHTNESS_SHADER_SLOT, weather.brightness()),
+    ]
+    .map(|(slot, value)| messages::ShaderData {
+        slot,
+        value: value.to_bits(),
+    });
 
     if is_changing {
-        net.broadcast(shader_data);
+        for data in shader_data {
+            net.broadcast(data);
+        }
         return;
     }
 
     for player in new_players.iter() {
-        net.send_one(player, shader_data.clone());
+        for data in &shader_data {
+            net.send_one(player, data.clone());
+        }
     }
 }
 

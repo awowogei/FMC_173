@@ -1,0 +1,17 @@
+{
+    "type": "block",
+    "base_color": {
+        "red": 1,
+        "green": 1,
+        "blue": 1,
+        "alpha": 1
+    },
+    "overlay_color": {
+        "red": 0.48,
+        "green": 1,
+        "blue": 0.35,
+        "alpha": 1
+    },
+    "transparency": "mask",
+    "double_sided": true
+}
