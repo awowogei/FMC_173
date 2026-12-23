@@ -23,6 +23,7 @@
         "requires_tool": false,
         "item": "oak_stairs"
     },
+    "light_attenuation": 15,
     "sound": {
         "place": [
             "wood_1.ogg",

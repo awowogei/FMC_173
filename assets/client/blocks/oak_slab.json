@@ -11,7 +11,7 @@
         "requires_tool": false,
         "item": "oak_slab"
     },
-    "light_attenuation": 1,
+    "light_attenuation": 15,
     "sound": {
         "place": [
             "wood_1.ogg",

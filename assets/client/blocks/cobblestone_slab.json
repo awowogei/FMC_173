@@ -13,7 +13,7 @@
         "requires_tool": true,
         "item": "cobblestone_slab"
     },
-    "light_attenuation": 1,
+    "light_attenuation": 15,
     "sound": {
         "place": [
             "stone_1.ogg",
