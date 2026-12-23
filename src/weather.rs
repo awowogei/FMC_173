@@ -394,7 +394,7 @@ impl SnowCover {
 fn setup(mut commands: Commands, block_materials: Res<BlockMaterials>) {
     const SNOW_MATERIALS: [(&str, f32, f32, f32); 4] = [
         ("grass", 5.0, 1.0, 1.0),
-        ("leaves", 2.5, 0.6, 1.0),
+        ("leaves", 2.5, 0.5, 1.0),
         ("birch_leaves", 5.0, 0.7, 1.0),
         ("tall_grass", 5.0, 1.0, 0.52),
     ];
@@ -435,7 +435,7 @@ fn update_snow_cover(
 ) {
     const FALL_TIME: f32 = 20.0;
     const COVER_TIME: f32 = 20.0;
-    const MELT_TIME: f32 = 120.0;
+    const MELT_TIME: f32 = 20.0;
     const MIN_CHANGE: f32 = 1.0 / 128.0;
 
     let intensity = weather.snow();
