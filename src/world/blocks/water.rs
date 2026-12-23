@@ -669,61 +669,96 @@ impl Neighbourhood {
         updated
     }
 
-    fn update_corners(&mut self) {
+    fn update_corners(&mut self, before_tick: &Self) {
+        let levels = *self;
+        let level = |offset: IVec3| levels[offset].map(|water_block| water_block.level);
+        let is_visible = |offset: IVec3| offset.abs().max_element() <= 1;
+
         for x in -1..=1 {
-            for z in -1..=1 {
-                let position = IVec3::new(x, 0, z);
-                let level = self[position].map(|water_block| water_block.level);
+            for y in [0, -1] {
+                for z in -1..=1 {
+                    let position = IVec3::new(x, y, z);
+                    let Some(water_block) = self[position].as_mut() else {
+                        continue;
+                    };
 
-                for corner in Corner::all() {
-                    for offset in corner.neighbourhood() {
-                        let neighbour = position + offset;
-                        if neighbour.abs().max_element() > 1 {
-                            continue;
-                        }
+                    if water_block.level == 0 {
+                        continue;
+                    }
 
-                        let Some(water_block) = self[neighbour].as_mut() else {
-                            continue;
+                    let is_new = before_tick[position] == Some(WaterBlock::EMPTY);
+
+                    for corner in Corner::all() {
+                        let corner_levels = &mut water_block.corners[corner as usize];
+                        let neighbourhood = corner.neighbourhood();
+                        let visible = || {
+                            neighbourhood
+                                .into_iter()
+                                .filter(|&offset| is_visible(position + offset))
                         };
+                        let fully_visible = visible().count() == 4;
 
-                        if water_block.level == 0 {
+                        if visible().any(|offset| level(position + offset + IVec3::Y) > Some(0)) {
+                            *corner_levels = CornerLevels::new(MAX_HEIGHT);
                             continue;
                         }
 
-                        water_block.corners[corner.translate(offset) as usize][corner] = level;
+                        if y == 0 && (fully_visible || is_new) {
+                            for offset in visible() {
+                                corner_levels[corner.translate(offset)] = level(position + offset);
+                            }
+                        }
+
+                        if fully_visible {
+                            corner_levels.cap(MAX_LEVEL);
+                        }
                     }
                 }
             }
         }
+    }
 
-        for y in [0, -1] {
-            for x in -1..=1 {
+    fn match_corners(&mut self) {
+        for corner in Corner::all() {
+            let heights = corner.neighbourhood().map(|offset| {
+                let mut balanced = self[offset]?;
+                balanced.balance();
+                (balanced != WaterBlock::EMPTY)
+                    .then(|| balanced.get_corner(corner.translate(offset)))
+            });
+
+            let Some(max) = heights.into_iter().flatten().max() else {
+                continue;
+            };
+
+            for (offset, height) in corner.neighbourhood().into_iter().zip(heights) {
+                if height.is_some_and(|height| height < max) {
+                    self[offset].as_mut().unwrap().corners[corner.translate(offset) as usize] =
+                        CornerLevels::new(max);
+                }
+            }
+        }
+    }
+
+    fn write_changes(
+        &self,
+        previous: &Self,
+        position: BlockPosition,
+        pending_updates: &mut HashMap<BlockPosition, WaterBlock>,
+    ) {
+        for x in -1..=1 {
+            for y in -1..=1 {
                 for z in -1..=1 {
                     let offset = IVec3::new(x, y, z);
-                    if !self[offset].is_some_and(|water_block| water_block.level > 0) {
+                    let Some(water_block) = self[offset] else {
                         continue;
-                    }
+                    };
 
-                    for corner in Corner::all() {
-                        let mut water_above = false;
-                        let mut outside_neighbourhood = false;
+                    let mut balanced = water_block;
+                    balanced.balance();
 
-                        for corner_offset in corner.neighbourhood() {
-                            let above = offset + corner_offset + IVec3::Y;
-                            if above.abs().max_element() > 1 {
-                                outside_neighbourhood = true;
-                            } else if self[above].is_some_and(|above| above.level > 0) {
-                                water_above = true;
-                            }
-                        }
-
-                        let levels = &mut self[offset].as_mut().unwrap().corners[corner as usize];
-
-                        if water_above {
-                            *levels = CornerLevels::new(MAX_HEIGHT);
-                        } else if !outside_neighbourhood {
-                            levels.cap(8);
-                        }
+                    if previous[offset] != Some(balanced) {
+                        pending_updates.insert(position + offset, water_block);
                     }
                 }
             }
@@ -803,65 +838,23 @@ fn update_water(
         // If water spreads into water from another source the corners will most likely not match. We
         // immediately fix this. The pending_updates will be drained and we will receive a new
         // ChangedBlockEvent that replaces this one, but has matching corners.
-        for corner in Corner::all() {
-            let Some(max) = corner
-                .neighbourhood()
-                .into_iter()
-                .filter_map(|offset| {
-                    let neighbour = neighbourhood[offset]?;
-                    Some(neighbour.get_corner(corner.translate(offset)))
-                })
-                .max()
-            else {
-                continue;
-            };
-
-            for offset in corner.neighbourhood() {
-                let Some(water_block) = neighbourhood[offset] else {
-                    continue;
-                };
-
-                if water_block == WaterBlock::EMPTY {
-                    continue;
-                }
-
-                let corner = corner.translate(offset);
-                if water_block.get_corner(corner) < max {
-                    pending_updates
-                        .entry(event.position + offset)
-                        .or_insert(water_block)
-                        .corners[corner as usize] = CornerLevels::new(max);
-                }
-            }
-        }
+        let mut current = neighbourhood;
+        current.with_pending(event.position, &pending_updates);
+        let mut matched = current;
+        matched.match_corners();
+        matched.write_changes(&current, event.position, &mut pending_updates);
 
         queue.insert(event.position, neighbourhood);
     }
 
     if update_timer.just_finished() {
         for (position, mut neighbourhood) in queue.drain() {
+            let before_tick = neighbourhood;
             neighbourhood.with_pending(position, &pending_updates);
-            // let updated = neighbourhood.update();
             let mut updated = neighbourhood.update_levels();
-            updated.update_corners();
-
-            for x in -1..=1 {
-                for y in -1..=1 {
-                    for z in -1..=1 {
-                        let offset = IVec3::new(x, y, z);
-                        let Some(water_block) = updated[offset] else {
-                            continue;
-                        };
-
-                        let mut balanced = water_block;
-                        balanced.balance();
-
-                        if neighbourhood[offset] != Some(balanced) {
-                            pending_updates.insert(position + offset, water_block);
-                        }
-                    }
-                }
-            }
+            updated.update_corners(&before_tick);
+            updated.match_corners();
+            updated.write_changes(&neighbourhood, position, &mut pending_updates);
         }
     }
 
