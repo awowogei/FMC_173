@@ -1,4 +1,4 @@
-use fmc_client_api::{self as fmc, MouseButton};
+use fmc_client_api::{self as fmc, Mouse, MouseButton};
 
 use crate::{Config, State};
 
@@ -11,8 +11,9 @@ pub struct Hand {
 
 impl Hand {
     pub fn update(&mut self, state: &State, active: bool) {
-        if state.inventory.changed() {
-            self.target = state.inventory.hotbar[state.inventory.equipped()]
+        let inventory = &state.interfaces.inventory;
+        if inventory.changed() {
+            self.target = inventory.hotbar[inventory.equipped()]
                 .item()
                 .and_then(|item| item.config())
                 .map(|config| config.model)
@@ -21,7 +22,7 @@ impl Hand {
 
         self.update_equip();
         if active {
-            self.update_use();
+            self.update_use(&state.mouse);
         }
     }
 
@@ -49,12 +50,11 @@ impl Hand {
         }
     }
 
-    fn update_use(&self) {
+    fn update_use(&self, mouse: &Mouse) {
         if self.model.is_none() {
             return;
         }
 
-        let mouse = fmc::get_mouse();
         if mouse.just_pressed(MouseButton::Left) || mouse.just_pressed(MouseButton::Right) {
             fmc::camera::play_model_animation("left_click", 1.0, false);
         } else if mouse.pressed(MouseButton::Left)

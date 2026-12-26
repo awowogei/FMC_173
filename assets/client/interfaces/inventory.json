@@ -13,6 +13,12 @@
             {
                 "image": "inventory.png",
                 "style": {
+                    "width": {
+                        "Px": 184
+                    },
+                    "height": {
+                        "Px": 138
+                    },
                     "margin": {
                         "left": "Auto",
                         "right": "Auto",
@@ -27,19 +33,16 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 10
+                                    "Px": 7.60
                                 },
                                 "top": {
-                                    "Px": 118
+                                    "Px": 108.5
                                 },
                                 "width": {
-                                    "Px": 168
+                                    "Px": 168.75
                                 },
                                 "height": {
-                                    "Px": 16
-                                },
-                                "column_gap": {
-                                    "Px": 5
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -49,22 +52,16 @@
                                 "position_type": "Absolute",
                                 "flex_wrap": "Wrap",
                                 "left": {
-                                    "Px": 10
+                                    "Px": 7.60
                                 },
                                 "top": {
-                                    "Px": 52
+                                    "Px": 49.5
                                 },
                                 "width": {
-                                    "Px": 168
+                                    "Px": 168.75
                                 },
                                 "height": {
-                                    "Px": 16
-                                },
-                                "column_gap": {
-                                    "Px": 5
-                                },
-                                "row_gap": {
-                                    "Px": 4
+                                    "Px": 52.5
                                 }
                             }
                         },
@@ -73,16 +70,16 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 10
+                                    "Px": 7.60
                                 },
                                 "top": {
-                                    "Px": 18
+                                    "Px": 16.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -91,16 +88,16 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 29
+                                    "Px": 26.40
                                 },
                                 "top": {
-                                    "Px": 18
+                                    "Px": 16.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -109,16 +106,16 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 48
+                                    "Px": 45.10
                                 },
                                 "top": {
-                                    "Px": 18
+                                    "Px": 16.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -127,109 +124,53 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 67
+                                    "Px": 63.90
                                 },
                                 "top": {
-                                    "Px": 18
+                                    "Px": 16.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 17.5
                                 }
                             }
                         },
                         {
-                            "path": "inventory/crafting_input",
+                            "path": "crafting_input",
                             "style": {
                                 "position_type": "Absolute",
                                 "flex_wrap": "Wrap",
                                 "left": {
-                                    "Px": 105
+                                    "Px": 101.40
                                 },
                                 "top": {
                                     "Px": 8
                                 },
                                 "width": {
-                                    "Px": 35
+                                    "Px": 37.5
                                 },
                                 "height": {
-                                    "Px": 36
-                                },
-                                "column_gap": {
-                                    "Px": 5
-                                },
-                                "row_gap": {
-                                    "Px": 4
+                                    "Px": 35
                                 }
                             }
                         },
                         {
-                            "path": "inventory/crafting_output",
+                            "path": "crafting_output",
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 162
+                                    "Px": 157.60
                                 },
                                 "top": {
-                                    "Px": 19
+                                    "Px": 16.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
-                                }
-                            }
-                        }
-                    ]
-                }
-            },
-            {
-                "path": "held",
-                "style": {
-                    "position_type": "Absolute",
-                    "left": {
-                        "Px": 0
-                    },
-                    "top": {
-                        "Px": 0
-                    },
-                    "width": {
-                        "Px": 14
-                    },
-                    "height": {
-                        "Px": 15.8
-                    },
-                    "flex_direction": "ColumnReverse",
-                    "align_items": "FlexEnd"
-                },
-                "content": {
-                    "Nodes": [
-                        {
-                            "path": "count",
-                            "style": {
-                                "top": {
-                                    "Px": 1
-                                },
-                                "left": {
-                                    "Px": 2
-                                }
-                            },
-                            "content": {
-                                "Text": {
-                                    "text": "",
-                                    "font_size": 8,
-                                    "font": "font.otf",
-                                    "color": {
-                                        "LinearRgba": {
-                                            "red": 1,
-                                            "green": 1,
-                                            "blue": 1,
-                                            "alpha": 1
-                                        }
-                                    }
+                                    "Px": 17.5
                                 }
                             }
                         }
@@ -242,48 +183,71 @@
         "item_box": {
             "style": {
                 "width": {
-                    "Px": 14
+                    "Px": 18.75
                 },
                 "height": {
-                    "Px": 15.8
+                    "Px": 17.5
                 },
-                "margin": {
-                    "top": {
-                        "Px": 0.1
-                    },
-                    "bottom": {
-                        "Px": 0.1
-                    }
-                },
-                "flex_direction": "ColumnReverse",
-                "align_items": "FlexEnd"
+                "align_items": "Center",
+                "justify_content": "Center"
             },
             "content": {
                 "Button": [
                     {
-                        "path": "count",
+                        "path": "item",
                         "style": {
-                            "top": {
-                                "Px": 1
+                            "width": {
+                                "Px": 15.5
                             },
-                            "left": {
-                                "Px": 2
-                            }
+                            "height": {
+                                "Px": 15
+                            },
+                            "padding": {
+                                "left": {
+                                    "Px": 0.75
+                                },
+                                "right": {
+                                    "Px": 0.75
+                                },
+                                "top": {
+                                    "Px": 0.5
+                                },
+                                "bottom": {
+                                    "Px": 0.5
+                                }
+                            },
+                            "flex_direction": "ColumnReverse",
+                            "align_items": "FlexEnd"
                         },
                         "content": {
-                            "Text": {
-                                "text": "",
-                                "font_size": 8,
-                                "font": "font.otf",
-                                "color": {
-                                    "LinearRgba": {
-                                        "red": 1,
-                                        "green": 1,
-                                        "blue": 1,
-                                        "alpha": 1
+                            "Nodes": [
+                                {
+                                    "path": "count",
+                                    "style": {
+                                        "top": {
+                                            "Px": 1
+                                        },
+                                        "left": {
+                                            "Px": 2
+                                        }
+                                    },
+                                    "content": {
+                                        "Text": {
+                                            "text": "",
+                                            "font_size": 8,
+                                            "font": "font.otf",
+                                            "color": {
+                                                "LinearRgba": {
+                                                    "red": 1,
+                                                    "green": 1,
+                                                    "blue": 1,
+                                                    "alpha": 1
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                            ]
                         }
                     }
                 ]

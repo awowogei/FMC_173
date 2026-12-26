@@ -168,6 +168,10 @@ impl Items {
         return self.configs.get(id);
     }
 
+    pub fn contains(&self, item_id: &ItemId) -> bool {
+        return self.configs.contains_key(item_id);
+    }
+
     pub fn get_id(&self, name: &str) -> Option<ItemId> {
         return self.ids.get(name).cloned();
     }

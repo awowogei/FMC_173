@@ -16,7 +16,7 @@ use crate::{
         Allowed, Interface, InterfaceCursor, InterfaceItemInteraction, InterfaceViewers,
         InterfaceVisibility, ItemInterface,
     },
-    players::HandInteractions,
+    players::{HandInteractions, Inventory, InventorySlot},
 };
 
 pub struct ChestPlugin;
@@ -32,7 +32,10 @@ impl Plugin for ChestPlugin {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ChestSlot(pub u8);
+pub enum ChestSlot {
+    Storage(u8),
+    Inventory(InventorySlot),
+}
 
 #[derive(Serialize, Deserialize, Debug)]
 pub enum ChestUpdate {
@@ -62,18 +65,28 @@ impl Chest {
             self.inventory
                 .iter()
                 .enumerate()
-                .map(|(index, stack)| (ChestSlot(index as u8), stack.clone()))
+                .map(|(index, stack)| (ChestSlot::Storage(index as u8), stack.clone()))
                 .collect(),
         )
     }
 }
 
-impl ItemInterface for Chest {
+struct ChestInterface<'w> {
+    chest: Mut<'w, Chest>,
+    inventory: Mut<'w, Inventory>,
+}
+
+impl ItemInterface for ChestInterface<'_> {
     type Slot = ChestSlot;
 
-    fn slot(&mut self, ChestSlot(index): ChestSlot) -> Option<(&mut ItemStack, Allowed)> {
-        let stack = self.inventory.get_mut(index as usize)?;
-        Some((stack, Allowed::Everything))
+    fn slot(&mut self, slot: ChestSlot) -> Option<(&mut ItemStack, Allowed)> {
+        match slot {
+            ChestSlot::Storage(index) => {
+                let stack = self.chest.inventory.get_mut(index as usize)?;
+                Some((stack, Allowed::Everything))
+            }
+            ChestSlot::Inventory(slot) => self.inventory.slot(slot),
+        }
     }
 }
 
@@ -96,7 +109,7 @@ fn handle_chest_updates(
     net: Res<Server>,
     viewers: InterfaceViewers,
     mut messages: MessageReader<PluginMessage<ChestUpdate>>,
-    mut cursors: Query<&mut InterfaceCursor>,
+    mut player_query: Query<(&mut InterfaceCursor, &mut Inventory)>,
     mut chest_query: Query<&mut Chest>,
 ) {
     for message in messages.read() {
@@ -109,17 +122,21 @@ fn handle_chest_updates(
             continue;
         };
 
-        let Ok(mut chest) = chest_query.get_mut(chest_entity) else {
+        let Ok(chest) = chest_query.get_mut(chest_entity) else {
             continue;
         };
 
-        let Ok(mut cursor) = cursors.get_mut(message.player_entity) else {
+        let Ok((mut cursor, inventory)) = player_query.get_mut(message.player_entity) else {
             continue;
         };
 
-        chest.apply(action, &mut cursor);
+        let mut interface = ChestInterface { chest, inventory };
+        interface.apply(action, &mut cursor);
 
-        net.send_many(viewers.get(chest_entity), chest.item_stacks().to_message());
+        net.send_many(
+            viewers.get(chest_entity),
+            interface.chest.item_stacks().to_message(),
+        );
     }
 }
 

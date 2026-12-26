@@ -35,3 +35,10 @@ LICENSED UNDER MIT
 * Sheep crate texture
 * Pig crate texture
 * Chicken crate texture
+
+[Juxtopposed](https://www.youtube.com/@juxtopposed/)
+* Furnace interface
+* Crafting table interface
+* Chest interface
+* Creative interface
+* Inventory interface

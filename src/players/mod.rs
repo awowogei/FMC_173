@@ -23,7 +23,7 @@ use fmc::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    items::crafting::CraftingGrid,
+    interfaces::InterfacePacket,
     mobs::MobCap,
     settings::Settings,
     world::{WorldProperties, blocks::Blocks},
@@ -38,7 +38,7 @@ mod movement;
 
 pub use hand::{HandHits, HandInteractions, HandSystems};
 pub use health::{HealEvent, Health, HealthUpdate, PlayerDamageEvent};
-pub use inventory::{Equipment, Inventory};
+pub use inventory::{Equipment, Inventory, InventorySlot};
 pub use movement::PlayerVelocity;
 
 pub struct PlayerPlugin;
@@ -190,8 +190,6 @@ struct PlayerBundle {
     pub camera: Camera,
     pub aabb: Collider,
     pub inventory: Inventory,
-    pub equipment: Equipment,
-    pub crafting_table: CraftingGrid,
     pub health_bundle: HealthBundle,
     pub game_mode: GameMode,
     pub mob_cap: MobCap,
@@ -215,8 +213,6 @@ impl Default for PlayerBundle {
             camera: Camera::default(),
             aabb: Collider::from_min_max(DVec3::new(-0.3, 0.0, -0.3), DVec3::new(0.3, 1.8, 0.3)),
             inventory: Inventory::default(),
-            equipment: Equipment::default(),
-            crafting_table: CraftingGrid::with_size(4),
             health_bundle: HealthBundle::default(),
             game_mode: GameMode::default(),
             mob_cap: MobCap::default(),
@@ -232,7 +228,6 @@ impl From<PlayerSave> for PlayerBundle {
             transform: Transform::from_translation(save.position),
             camera: save.camera,
             inventory: save.inventory,
-            equipment: save.equipment,
             health_bundle: HealthBundle::from_health(save.health),
             game_mode: save.game_mode,
             ..default()
@@ -248,7 +243,6 @@ pub struct PlayerSave {
     position: DVec3,
     camera: Camera,
     inventory: Inventory,
-    equipment: Equipment,
     health: Health,
     game_mode: GameMode,
 }
@@ -347,7 +341,6 @@ struct PlayerQuery {
     transform: &'static Transform,
     camera: &'static Camera,
     inventory: &'static Inventory,
-    equipment: &'static Equipment,
     health: &'static Health,
     game_mode: &'static GameMode,
 }
@@ -370,7 +363,6 @@ fn save_player_data_on_disconnect(
             position: player_query.transform.translation,
             camera: *player_query.camera,
             inventory: player_query.inventory.clone(),
-            equipment: player_query.equipment.clone(),
             health: player_query.health.clone(),
             game_mode: *player_query.game_mode,
         }
@@ -388,7 +380,6 @@ fn save_player_data_on_shutdown(
             position: player_query.transform.translation,
             camera: *player_query.camera,
             inventory: player_query.inventory.clone(),
-            equipment: player_query.equipment.clone(),
             health: player_query.health.clone(),
             game_mode: *player_query.game_mode,
         }
@@ -498,6 +489,11 @@ fn on_gamemode_update(
     player_query: Query<(Entity, &GameMode), Changed<GameMode>>,
 ) {
     for (player_entity, gamemode) in player_query.iter() {
+        net.send_one(
+            player_entity,
+            InterfacePacket::GameMode(*gamemode).to_message(),
+        );
+
         match gamemode {
             GameMode::Survival => {
                 net.send_one(player_entity, HealthUpdate::Visible(true).to_message());

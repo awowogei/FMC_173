@@ -13,6 +13,12 @@
             {
                 "image": "crafting_table.png",
                 "style": {
+                    "width": {
+                        "Px": 207.75
+                    },
+                    "height": {
+                        "Px": 212.5
+                    },
                     "margin": {
                         "left": "Auto",
                         "right": "Auto",
@@ -26,20 +32,20 @@
                             "path": "hotbar",
                             "style": {
                                 "position_type": "Absolute",
+                                "column_gap": {
+                                    "Px": 1.25
+                                },
                                 "left": {
-                                    "Px": 10
+                                    "Px": 32
                                 },
                                 "top": {
-                                    "Px": 150
+                                    "Px": 183
                                 },
                                 "width": {
                                     "Px": 168
                                 },
                                 "height": {
-                                    "Px": 16
-                                },
-                                "column_gap": {
-                                    "Px": 5
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -48,23 +54,92 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "flex_wrap": "Wrap",
+                                "column_gap": {
+                                    "Px": 1.25
+                                },
                                 "left": {
-                                    "Px": 10
+                                    "Px": 32
                                 },
                                 "top": {
-                                    "Px": 84
+                                    "Px": 124
                                 },
                                 "width": {
                                     "Px": 168
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 52.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/helmet",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
                                 },
-                                "column_gap": {
-                                    "Px": 5
+                                "top": {
+                                    "Px": 124
                                 },
-                                "row_gap": {
-                                    "Px": 4
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/chestplate",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 143.75
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/leggings",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 163.25
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/boots",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 183
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -74,22 +149,16 @@
                                 "position_type": "Absolute",
                                 "flex_wrap": "Wrap",
                                 "left": {
-                                    "Px": 32
+                                    "Px": 49.75
                                 },
                                 "top": {
-                                    "Px": 14
+                                    "Px": 31.75
                                 },
                                 "width": {
-                                    "Px": 54
+                                    "Px": 52.5
                                 },
                                 "height": {
-                                    "Px": 54
-                                },
-                                "column_gap": {
-                                    "Px": 5
-                                },
-                                "row_gap": {
-                                    "Px": 4
+                                    "Px": 52.5
                                 }
                             }
                         },
@@ -98,66 +167,16 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "left": {
-                                    "Px": 136
+                                    "Px": 138.75
                                 },
                                 "top": {
-                                    "Px": 34
+                                    "Px": 49.25
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 17.5
                                 },
                                 "height": {
-                                    "Px": 16
-                                }
-                            }
-                        }
-                    ]
-                }
-            },
-            {
-                "path": "held",
-                "style": {
-                    "position_type": "Absolute",
-                    "left": {
-                        "Px": 0
-                    },
-                    "top": {
-                        "Px": 0
-                    },
-                    "width": {
-                        "Px": 14
-                    },
-                    "height": {
-                        "Px": 15.8
-                    },
-                    "flex_direction": "ColumnReverse",
-                    "align_items": "FlexEnd"
-                },
-                "content": {
-                    "Nodes": [
-                        {
-                            "path": "count",
-                            "style": {
-                                "top": {
-                                    "Px": 1
-                                },
-                                "left": {
-                                    "Px": 2
-                                }
-                            },
-                            "content": {
-                                "Text": {
-                                    "text": "",
-                                    "font_size": 8,
-                                    "font": "font.otf",
-                                    "color": {
-                                        "LinearRgba": {
-                                            "red": 1,
-                                            "green": 1,
-                                            "blue": 1,
-                                            "alpha": 1
-                                        }
-                                    }
+                                    "Px": 17.5
                                 }
                             }
                         }
@@ -170,48 +189,71 @@
         "item_box": {
             "style": {
                 "width": {
-                    "Px": 14
+                    "Px": 17.5
                 },
                 "height": {
-                    "Px": 15.8
+                    "Px": 17.5
                 },
-                "margin": {
-                    "top": {
-                        "Px": 0.1
-                    },
-                    "bottom": {
-                        "Px": 0.1
-                    }
-                },
-                "flex_direction": "ColumnReverse",
-                "align_items": "FlexEnd"
+                "align_items": "Center",
+                "justify_content": "Center"
             },
             "content": {
                 "Button": [
                     {
-                        "path": "count",
+                        "path": "item",
                         "style": {
-                            "top": {
-                                "Px": 1
+                            "width": {
+                                "Px": 15.5
                             },
-                            "left": {
-                                "Px": 2
-                            }
+                            "height": {
+                                "Px": 15
+                            },
+                            "padding": {
+                                "left": {
+                                    "Px": 0.75
+                                },
+                                "right": {
+                                    "Px": 0.75
+                                },
+                                "top": {
+                                    "Px": 0.5
+                                },
+                                "bottom": {
+                                    "Px": 0.5
+                                }
+                            },
+                            "flex_direction": "ColumnReverse",
+                            "align_items": "FlexEnd"
                         },
                         "content": {
-                            "Text": {
-                                "text": "",
-                                "font_size": 8,
-                                "font": "font.otf",
-                                "color": {
-                                    "LinearRgba": {
-                                        "red": 1,
-                                        "green": 1,
-                                        "blue": 1,
-                                        "alpha": 1
+                            "Nodes": [
+                                {
+                                    "path": "count",
+                                    "style": {
+                                        "top": {
+                                            "Px": 1
+                                        },
+                                        "left": {
+                                            "Px": 2
+                                        }
+                                    },
+                                    "content": {
+                                        "Text": {
+                                            "text": "",
+                                            "font_size": 8,
+                                            "font": "font.otf",
+                                            "color": {
+                                                "LinearRgba": {
+                                                    "red": 1,
+                                                    "green": 1,
+                                                    "blue": 1,
+                                                    "alpha": 1
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                            ]
                         }
                     }
                 ]

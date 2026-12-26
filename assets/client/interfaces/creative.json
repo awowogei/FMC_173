@@ -1,0 +1,359 @@
+{
+    "style": {
+        "position_type": "Absolute",
+        "width": {
+            "Percent": 100
+        },
+        "height": {
+            "Percent": 100
+        }
+    },
+    "content": {
+        "Nodes": [
+            {
+                "image": "creative.png",
+                "style": {
+                    "width": {
+                        "Px": 207.75
+                    },
+                    "height": {
+                        "Px": 197.75
+                    },
+                    "margin": {
+                        "left": "Auto",
+                        "right": "Auto",
+                        "top": "Auto",
+                        "bottom": "Auto"
+                    }
+                },
+                "content": {
+                    "Nodes": [
+                        {
+                            "path": "item_list",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 9.5
+                                },
+                                "width": {
+                                    "Px": 193.25
+                                },
+                                "height": {
+                                    "Px": 82.75
+                                }
+                            },
+                            "content": {
+                                "Nodes": [
+                                    {
+                                        "path": "search",
+                                        "style": {
+                                            "position_type": "Absolute",
+                                            "align_items": "Center",
+                                            "overflow": {
+                                                "x": "Clip",
+                                                "y": "Clip"
+                                            },
+                                            "left": {
+                                                "Px": 1.5
+                                            },
+                                            "top": {
+                                                "Px": 0
+                                            },
+                                            "width": {
+                                                "Px": 76
+                                            },
+                                            "height": {
+                                                "Px": 13.5
+                                            },
+                                            "padding": {
+                                                "left": {
+                                                    "Px": 3
+                                                },
+                                                "top": {
+                                                    "Px": 1
+                                                }
+                                            }
+                                        },
+                                        "content": {
+                                            "TextBox": {
+                                                "placeholder": "Search        T",
+                                                "font_size": 6.75,
+                                                "font": "font.otf",
+                                                "shadow": false,
+                                                "color": {
+                                                    "Srgba": {
+                                                        "red": 0.5,
+                                                        "green": 0.5,
+                                                        "blue": 0.5,
+                                                        "alpha": 1
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "path": "items",
+                                        "style": {
+                                            "position_type": "Absolute",
+                                            "flex_wrap": "Wrap",
+                                            "left": {
+                                                "Px": 0
+                                            },
+                                            "top": {
+                                                "Px": 25
+                                            },
+                                            "width": {
+                                                "Px": 193.25
+                                            },
+                                            "height": {
+                                                "Px": 57.75
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "path": "hotbar",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 31.40
+                                },
+                                "top": {
+                                    "Px": 168.25
+                                },
+                                "width": {
+                                    "Px": 168.75
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "inventory",
+                            "style": {
+                                "position_type": "Absolute",
+                                "flex_wrap": "Wrap",
+                                "left": {
+                                    "Px": 31.40
+                                },
+                                "top": {
+                                    "Px": 109.25
+                                },
+                                "width": {
+                                    "Px": 168.75
+                                },
+                                "height": {
+                                    "Px": 52.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/helmet",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 7.60
+                                },
+                                "top": {
+                                    "Px": 109.25
+                                },
+                                "width": {
+                                    "Px": 18.75
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/chestplate",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 7.60
+                                },
+                                "top": {
+                                    "Px": 129
+                                },
+                                "width": {
+                                    "Px": 18.75
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/leggings",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 7.60
+                                },
+                                "top": {
+                                    "Px": 148.5
+                                },
+                                "width": {
+                                    "Px": 18.75
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/boots",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 7.60
+                                },
+                                "top": {
+                                    "Px": 168.25
+                                },
+                                "width": {
+                                    "Px": 18.75
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "templates": {
+        "menu_item": {
+            "style": {
+                "width": {
+                    "Px": 19.30
+                },
+                "height": {
+                    "Px": 19.25
+                },
+                "padding": {
+                    "left": {
+                        "Px": 1.75
+                    },
+                    "right": {
+                        "Px": 1.75
+                    },
+                    "top": {
+                        "Px": 1.75
+                    },
+                    "bottom": {
+                        "Px": 1.75
+                    }
+                },
+                "border": {
+                    "right": {
+                        "Px": 1.80
+                    },
+                    "bottom": {
+                        "Px": 1.75
+                    }
+                }
+            },
+            "border_color": {
+                "Srgba": {
+                    "red": 0.851,
+                    "green": 0.827,
+                    "blue": 0.812,
+                    "alpha": 1
+                }
+            },
+            "background_color": {
+                "Srgba": {
+                    "red": 0.718,
+                    "green": 0.69,
+                    "blue": 0.675,
+                    "alpha": 1
+                }
+            },
+            "content": {
+                "Button": []
+            }
+        },
+        "item_box": {
+            "style": {
+                "width": {
+                    "Px": 18.75
+                },
+                "height": {
+                    "Px": 17.5
+                },
+                "align_items": "Center",
+                "justify_content": "Center"
+            },
+            "content": {
+                "Button": [
+                    {
+                        "path": "item",
+                        "style": {
+                            "width": {
+                                "Px": 15.5
+                            },
+                            "height": {
+                                "Px": 15
+                            },
+                            "padding": {
+                                "left": {
+                                    "Px": 0.75
+                                },
+                                "right": {
+                                    "Px": 0.75
+                                },
+                                "top": {
+                                    "Px": 0.5
+                                },
+                                "bottom": {
+                                    "Px": 0.5
+                                }
+                            },
+                            "flex_direction": "ColumnReverse",
+                            "align_items": "FlexEnd"
+                        },
+                        "content": {
+                            "Nodes": [
+                                {
+                                    "path": "count",
+                                    "style": {
+                                        "top": {
+                                            "Px": 1
+                                        },
+                                        "left": {
+                                            "Px": 2
+                                        }
+                                    },
+                                    "content": {
+                                        "Text": {
+                                            "text": "",
+                                            "font_size": 8,
+                                            "font": "font.otf",
+                                            "color": {
+                                                "LinearRgba": {
+                                                    "red": 1,
+                                                    "green": 1,
+                                                    "blue": 1,
+                                                    "alpha": 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

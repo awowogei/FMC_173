@@ -20,7 +20,7 @@ use crate::{
         Items,
         crafting::{CraftingGrid, Recipes},
     },
-    players::HandInteractions,
+    players::{HandInteractions, Inventory, InventorySlot},
 };
 
 pub struct FurnacePlugin;
@@ -45,6 +45,7 @@ pub enum FurnaceSlot {
     Crucible,
     Fuel,
     Output,
+    Inventory(InventorySlot),
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -88,14 +89,12 @@ impl Furnace {
     }
 
     fn cold_start(&mut self, items: &Items, recipes: &Recipes) -> bool {
-        let can_smelt = recipes
-            .get("smelting")
-            .get_output(&self.crucible)
-            .is_some_and(|output| {
-                self.output.is_empty()
-                    || (self.output.item() == Some(output.item())
-                        && self.output.remaining_capacity() >= output.per_craft())
-            });
+        let craftable = recipes.get("smelting").get_craftable(&self.crucible);
+        let can_smelt = craftable.item().is_some_and(|item| {
+            self.output.is_empty()
+                || (self.output.item() == Some(item)
+                    && self.output.remaining_capacity() >= craftable.per_craft())
+        });
 
         if can_smelt {
             self.progress.get_or_insert(0.0);
@@ -147,14 +146,20 @@ impl Furnace {
     }
 }
 
-impl ItemInterface for Furnace {
+struct FurnaceInterface<'w> {
+    furnace: Mut<'w, Furnace>,
+    inventory: Mut<'w, Inventory>,
+}
+
+impl ItemInterface for FurnaceInterface<'_> {
     type Slot = FurnaceSlot;
 
     fn slot(&mut self, slot: FurnaceSlot) -> Option<(&mut ItemStack, Allowed)> {
         match slot {
-            FurnaceSlot::Crucible => Some((&mut self.crucible[0], Allowed::Everything)),
-            FurnaceSlot::Fuel => Some((&mut self.fuel, Allowed::Everything)),
-            FurnaceSlot::Output => Some((&mut self.output, Allowed::Nothing)),
+            FurnaceSlot::Crucible => Some((&mut self.furnace.crucible[0], Allowed::Everything)),
+            FurnaceSlot::Fuel => Some((&mut self.furnace.fuel, Allowed::Tag("fuel"))),
+            FurnaceSlot::Output => Some((&mut self.furnace.output, Allowed::Nothing)),
+            FurnaceSlot::Inventory(slot) => self.inventory.slot(slot),
         }
     }
 }
@@ -260,7 +265,7 @@ fn handle_furnace_updates(
     items: Res<Items>,
     recipes: Res<Recipes>,
     mut messages: MessageReader<PluginMessage<FurnaceUpdate>>,
-    mut cursors: Query<&mut InterfaceCursor>,
+    mut player_query: Query<(&mut InterfaceCursor, &mut Inventory)>,
     mut furnace_query: Query<&mut Furnace>,
 ) {
     for message in messages.read() {
@@ -274,22 +279,26 @@ fn handle_furnace_updates(
             continue;
         };
 
-        let Ok(mut furnace) = furnace_query.get_mut(furnace_entity) else {
+        let Ok(furnace) = furnace_query.get_mut(furnace_entity) else {
             continue;
         };
 
-        let Ok(mut cursor) = cursors.get_mut(message.player_entity) else {
+        let Ok((mut cursor, inventory)) = player_query.get_mut(message.player_entity) else {
             continue;
         };
 
-        furnace.apply(action, &mut cursor);
-        furnace.cold_start(&items, &recipes);
+        let mut interface = FurnaceInterface { furnace, inventory };
+        interface.apply(action, &mut cursor);
+        interface.furnace.cold_start(&items, &recipes);
 
         net.send_many(
             viewers.get(furnace_entity),
-            furnace.item_stacks().to_message(),
+            interface.furnace.item_stacks().to_message(),
         );
-        net.send_many(viewers.get(furnace_entity), furnace.stages().to_message());
+        net.send_many(
+            viewers.get(furnace_entity),
+            interface.furnace.stages().to_message(),
+        );
     }
 }
 

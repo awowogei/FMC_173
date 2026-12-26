@@ -183,7 +183,7 @@ impl fmc::Plugin for MovementPlugin {
         self.delta_time = fmc::delta_time();
         self.state.last_jump += self.delta_time;
         self.state.last_spacebar += self.delta_time;
-        let keyboard = fmc::get_keyboard();
+        let keyboard = fmc::input::get_keyboard();
         self.toggle_flight(&keyboard);
         match self.state.game_mode {
             GameMode::Spectator => {
@@ -446,7 +446,7 @@ impl MovementPlugin {
                         self.state.velocity.y = JUMP_VELOCITY;
                     }
                 }
-                fmc::Key::ShiftLeft => vertical -= 1.0,
+                fmc::Key::Shift => vertical -= 1.0,
                 _ => (),
             }
         }
@@ -456,7 +456,7 @@ impl MovementPlugin {
         let direction = direction.normalize_or_zero();
         self.moving = direction != Vec3::ZERO;
         let properties = &mut self.state;
-        properties.crouching = keyboard.pressed(fmc::Key::ShiftLeft);
+        properties.crouching = keyboard.pressed(fmc::Key::Shift);
 
         let pushing_in = properties.climbing.contact
             && properties
@@ -565,7 +565,7 @@ impl MovementPlugin {
                 fmc::Key::A => horizontal -= sideways,
                 fmc::Key::D => horizontal += sideways,
                 fmc::Key::Space => vertical += 75.0,
-                fmc::Key::ShiftLeft => vertical -= 75.0,
+                fmc::Key::Shift => vertical -= 75.0,
                 _ => (),
             }
         }
@@ -574,7 +574,7 @@ impl MovementPlugin {
         self.moving = acceleration != Vec3::ZERO;
         acceleration.y = vertical;
 
-        if keyboard.pressed(fmc::Key::ControlLeft) {
+        if keyboard.pressed(fmc::Key::Control) {
             acceleration *= 2.0;
         }
 

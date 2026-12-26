@@ -16,8 +16,8 @@ use crate::{
         Allowed, Interface, InterfaceCursor, InterfaceItemInteraction, InterfaceViewers,
         InterfaceVisibility, ItemInterface,
     },
-    items::crafting::{CraftingGrid, CraftingOutput, RecipeCollection, Recipes},
-    players::HandInteractions,
+    items::crafting::{Craftable, CraftingGrid, RecipeCollection, Recipes},
+    players::{HandInteractions, Inventory, InventorySlot},
 };
 
 pub struct CraftingTablePlugin;
@@ -39,7 +39,7 @@ impl Plugin for CraftingTablePlugin {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CraftingTableSlot {
     Input(u8),
-    Output,
+    Inventory(InventorySlot),
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -47,8 +47,9 @@ pub enum CraftingTableUpdate {
     Action(InterfaceItemInteraction<CraftingTableSlot>),
     ItemStacks {
         stacks: Vec<(CraftingTableSlot, ItemStack)>,
-        output: Option<CraftingOutput>,
+        craftable: Craftable,
     },
+    Craft(u32),
 }
 
 impl PluginPacket for CraftingTableUpdate {
@@ -59,15 +60,21 @@ impl PluginPacket for CraftingTableUpdate {
 #[derive(Component, Deref, DerefMut, Serialize, Deserialize)]
 struct CraftingTable(CraftingGrid);
 
-impl ItemInterface for CraftingTable {
+struct CraftingTableInterface<'w> {
+    crafting_table: Mut<'w, CraftingTable>,
+    inventory: Mut<'w, Inventory>,
+}
+
+impl ItemInterface for CraftingTableInterface<'_> {
     type Slot = CraftingTableSlot;
 
     fn slot(&mut self, slot: CraftingTableSlot) -> Option<(&mut ItemStack, Allowed)> {
         match slot {
             CraftingTableSlot::Input(index) => {
-                Some((self.get_mut(index as usize)?, Allowed::Everything))
+                let stack = self.crafting_table.get_mut(index as usize)?;
+                Some((stack, Allowed::Everything))
             }
-            CraftingTableSlot::Output => None,
+            CraftingTableSlot::Inventory(slot) => self.inventory.slot(slot),
         }
     }
 }
@@ -80,29 +87,24 @@ impl CraftingTable {
                 .enumerate()
                 .map(|(index, stack)| (CraftingTableSlot::Input(index as u8), stack.clone()))
                 .collect(),
-            output: recipes.get_output(self),
+            craftable: recipes.get_craftable(self),
         }
     }
 
-    fn take_output(
-        &mut self,
-        recipes: &RecipeCollection,
-        cursor: &mut InterfaceCursor,
-        count: u32,
-    ) {
-        let Some(output) = recipes.get_output(self) else {
+    fn craft(&mut self, recipes: &RecipeCollection, cursor: &mut InterfaceCursor, count: u32) {
+        let craftable = recipes.get_craftable(self);
+        let Some(item) = craftable.item() else {
             return;
         };
 
-        let item = output.item();
         let space = match cursor.item() {
             None => ItemStack::new(item.id, 1).capacity(),
             Some(held) if held == item => cursor.remaining_capacity(),
             Some(_) => return,
         };
 
-        let per_craft = output.per_craft();
-        let crafts = count.min(output.max_craft()).min(space) / per_craft;
+        let per_craft = craftable.per_craft();
+        let crafts = count.min(craftable.max_craft()).min(space) / per_craft;
         if crafts == 0 {
             return;
         }
@@ -136,41 +138,44 @@ fn handle_crafting_table_updates(
     viewers: InterfaceViewers,
     recipes: Res<Recipes>,
     mut messages: MessageReader<PluginMessage<CraftingTableUpdate>>,
-    mut cursor_query: Query<&mut InterfaceCursor>,
+    mut player_query: Query<(&mut InterfaceCursor, &mut Inventory)>,
     mut table_query: Query<&mut CraftingTable>,
 ) {
     let recipes = recipes.get("crafting");
 
     for message in messages.read() {
-        let CraftingTableUpdate::Action(action) = message.message else {
+        if let CraftingTableUpdate::ItemStacks { .. } = message.message {
             net.disconnect(message.player_entity);
             continue;
-        };
+        }
 
         let Some(table_entity) = viewers.get_player_target(message.player_entity, "crafting_table")
         else {
             continue;
         };
 
-        let Ok(mut crafting_table) = table_query.get_mut(table_entity) else {
+        let Ok(crafting_table) = table_query.get_mut(table_entity) else {
             continue;
         };
 
-        let Ok(mut cursor) = cursor_query.get_mut(message.player_entity) else {
+        let Ok((mut cursor, inventory)) = player_query.get_mut(message.player_entity) else {
             continue;
         };
 
-        match action {
-            InterfaceItemInteraction::Take {
-                slot: CraftingTableSlot::Output,
-                count,
-            } => crafting_table.take_output(recipes, &mut cursor, count),
-            action => crafting_table.apply(action, &mut cursor),
+        let mut interface = CraftingTableInterface {
+            crafting_table,
+            inventory,
+        };
+
+        if let CraftingTableUpdate::Action(action) = message.message {
+            interface.apply(action, &mut cursor);
+        } else if let CraftingTableUpdate::Craft(count) = message.message {
+            interface.crafting_table.craft(recipes, &mut cursor, count);
         }
 
         net.send_many(
             viewers.get(table_entity),
-            crafting_table.item_stacks(recipes).to_message(),
+            interface.crafting_table.item_stacks(recipes).to_message(),
         );
     }
 }

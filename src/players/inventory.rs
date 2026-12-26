@@ -1,12 +1,19 @@
 use fmc::{
-    items::ItemStack, networking::Server, plugins::PluginMessage, prelude::*,
+    items::{ItemId, ItemStack},
+    networking::Server,
+    plugins::PluginMessage,
+    prelude::*,
     protocol::plugins::PluginPacket,
 };
 use serde::{Deserialize, Serialize};
 
+use super::GameMode;
 use crate::{
     interfaces::{Allowed, InterfaceCursor, InterfaceItemInteraction, ItemInterface},
-    items::crafting::{CraftingGrid, CraftingOutput, RecipeCollection, Recipes},
+    items::{
+        Items,
+        crafting::{Craftable, CraftingGrid, RecipeCollection, Recipes},
+    },
 };
 
 pub(super) struct InventoryPlugin;
@@ -20,19 +27,28 @@ impl Plugin for InventoryPlugin {
 #[derive(Component, Serialize, Deserialize, Deref, DerefMut, Clone)]
 pub struct Inventory {
     #[deref]
-    inventory: Vec<ItemStack>,
+    pub items: Vec<ItemStack>,
     equipped_item: usize,
+    pub equipment: Equipment,
+    #[serde(skip, default = "empty_crafting_grid")]
+    crafting: CraftingGrid,
+}
+
+fn empty_crafting_grid() -> CraftingGrid {
+    CraftingGrid::with_size(4)
 }
 
 impl Default for Inventory {
     fn default() -> Self {
         let capacity = 36;
-        let mut inventory = Vec::with_capacity(capacity);
-        inventory.resize_with(capacity, ItemStack::default);
+        let mut items = Vec::with_capacity(capacity);
+        items.resize_with(capacity, ItemStack::default);
 
         Self {
-            inventory,
+            items,
             equipped_item: 0,
+            equipment: Equipment::default(),
+            crafting: empty_crafting_grid(),
         }
     }
 }
@@ -60,8 +76,7 @@ impl Inventory {
     }
 }
 
-// TODO: Move this into Inventory, no clue why I separated them
-#[derive(Component, Default, Serialize, Deserialize, Clone)]
+#[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Equipment {
     pub helmet: ItemStack,
     pub chestplate: ItemStack,
@@ -71,13 +86,13 @@ pub struct Equipment {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum InventorySlot {
-    Inventory(u8),
+    Hotbar(u8),
+    Storage(u8),
     Helmet,
     Chestplate,
     Leggings,
     Boots,
     Crafting(u8),
-    CraftingOutput,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -85,7 +100,10 @@ pub enum InventoryUpdate {
     Action(InterfaceItemInteraction<InventorySlot>),
     Equip(usize),
     ItemStacks(Vec<(InventorySlot, ItemStack)>),
-    CraftingOutput(Option<CraftingOutput>),
+    Craftable(Craftable),
+    Craft(u32),
+    TakeCreative(ItemId, u32),
+    PlaceCreative(u32),
 }
 
 impl PluginPacket for InventoryUpdate {
@@ -100,42 +118,31 @@ impl InventorySlot {
             Self::Chestplate => Allowed::Tag("chestplate"),
             Self::Leggings => Allowed::Tag("leggings"),
             Self::Boots => Allowed::Tag("boots"),
-            Self::CraftingOutput => Allowed::Nothing,
-            Self::Inventory(_) | Self::Crafting(_) => Allowed::Everything,
+            Self::Hotbar(_) | Self::Storage(_) | Self::Crafting(_) => Allowed::Everything,
         }
     }
 }
 
-struct InventoryInterface<'w> {
-    inventory: Mut<'w, Inventory>,
-    equipment: Mut<'w, Equipment>,
-    crafting: Mut<'w, CraftingGrid>,
-}
-
-impl ItemInterface for InventoryInterface<'_> {
+impl ItemInterface for Inventory {
     type Slot = InventorySlot;
 
     fn slot(&mut self, slot: InventorySlot) -> Option<(&mut ItemStack, Allowed)> {
         let stack = match slot {
-            InventorySlot::Inventory(index) => self.inventory.get_mut(index as usize)?,
+            InventorySlot::Hotbar(index) => self.items[..9].get_mut(index as usize)?,
+            InventorySlot::Storage(index) => self.items[9..].get_mut(index as usize)?,
             InventorySlot::Helmet => &mut self.equipment.helmet,
             InventorySlot::Chestplate => &mut self.equipment.chestplate,
             InventorySlot::Leggings => &mut self.equipment.leggings,
             InventorySlot::Boots => &mut self.equipment.boots,
             InventorySlot::Crafting(index) => self.crafting.get_mut(index as usize)?,
-            InventorySlot::CraftingOutput => return None,
         };
         Some((stack, slot.allowed()))
     }
 }
 
-impl InventoryInterface<'_> {
-    fn is_changed(&self) -> bool {
-        self.inventory.is_changed() || self.equipment.is_changed() || self.crafting.is_changed()
-    }
-
-    fn crafting_output(&self, recipes: &RecipeCollection) -> InventoryUpdate {
-        InventoryUpdate::CraftingOutput(recipes.get_output(&self.crafting))
+impl Inventory {
+    fn craftable(&self, recipes: &RecipeCollection) -> InventoryUpdate {
+        InventoryUpdate::Craftable(recipes.get_craftable(&self.crafting))
     }
 
     fn crafting_stacks(&self) -> Vec<(InventorySlot, ItemStack)> {
@@ -148,10 +155,17 @@ impl InventoryInterface<'_> {
 
     fn item_stacks(&self) -> Vec<(InventorySlot, ItemStack)> {
         let mut stacks: Vec<_> = self
-            .inventory
+            .items
             .iter()
             .enumerate()
-            .map(|(index, stack)| (InventorySlot::Inventory(index as u8), stack.clone()))
+            .map(|(index, stack)| {
+                let slot = if index < 9 {
+                    InventorySlot::Hotbar(index as u8)
+                } else {
+                    InventorySlot::Storage(index as u8 - 9)
+                };
+                (slot, stack.clone())
+            })
             .collect();
 
         stacks.extend(
@@ -168,25 +182,20 @@ impl InventoryInterface<'_> {
         stacks
     }
 
-    fn take_output(
-        &mut self,
-        recipes: &RecipeCollection,
-        cursor: &mut InterfaceCursor,
-        count: u32,
-    ) {
-        let Some(output) = recipes.get_output(&self.crafting) else {
+    fn craft(&mut self, recipes: &RecipeCollection, cursor: &mut InterfaceCursor, count: u32) {
+        let craftable = recipes.get_craftable(&self.crafting);
+        let Some(item) = craftable.item() else {
             return;
         };
 
-        let item = output.item();
         let space = match cursor.item() {
             None => ItemStack::new(item.id, 1).capacity(),
             Some(held) if held == item => cursor.remaining_capacity(),
             Some(_) => return,
         };
 
-        let per_craft = output.per_craft();
-        let crafts = count.min(output.max_craft()).min(space) / per_craft;
+        let per_craft = craftable.per_craft();
+        let crafts = count.min(craftable.max_craft()).min(space) / per_craft;
         if crafts == 0 {
             return;
         }
@@ -199,31 +208,21 @@ impl InventoryInterface<'_> {
 
 fn handle_inventory(
     net: Res<Server>,
+    items: Res<Items>,
     recipes: Res<Recipes>,
     mut messages: MessageReader<PluginMessage<InventoryUpdate>>,
-    mut players: Query<(
-        Entity,
-        &mut Inventory,
-        &mut Equipment,
-        &mut CraftingGrid,
-        &mut InterfaceCursor,
-    )>,
+    mut players: Query<(Entity, &GameMode, &mut Inventory, &mut InterfaceCursor)>,
 ) {
     let recipes = recipes.get("crafting");
 
-    for (player_entity, inventory, equipment, crafting, _) in players.iter_mut() {
+    for (player_entity, _, inventory, _) in players.iter_mut() {
         if inventory.is_added() {
             let equip = InventoryUpdate::Equip(inventory.equipped());
             net.send_one(player_entity, equip.to_message());
         }
 
-        let interface = InventoryInterface {
-            inventory,
-            equipment,
-            crafting,
-        };
-        if interface.is_changed() {
-            let stacks = interface.item_stacks();
+        if inventory.is_changed() {
+            let stacks = inventory.item_stacks();
             net.send_one(
                 player_entity,
                 InventoryUpdate::ItemStacks(stacks).to_message(),
@@ -232,7 +231,7 @@ fn handle_inventory(
     }
 
     for message in messages.read() {
-        let Ok((player_entity, mut inventory, equipment, crafting, mut cursor)) =
+        let Ok((player_entity, game_mode, mut inventory, mut cursor)) =
             players.get_mut(message.player_entity)
         else {
             continue;
@@ -245,33 +244,39 @@ fn handle_inventory(
                 }
             }
             InventoryUpdate::Action(action) => {
-                let mut interface = InventoryInterface {
-                    inventory,
-                    equipment,
-                    crafting,
-                };
-
-                match action {
-                    InterfaceItemInteraction::Take {
-                        slot: InventorySlot::CraftingOutput,
-                        count,
-                    } => {
-                        interface.take_output(recipes, &mut cursor, count);
-                        let stacks = InventoryUpdate::ItemStacks(interface.crafting_stacks());
-                        net.send_one(player_entity, stacks.to_message());
-                        let update = interface.crafting_output(recipes);
-                        net.send_one(player_entity, update.to_message());
-                    }
-                    action => {
-                        interface.apply(action, &mut cursor);
-                        if let InventorySlot::Crafting(_) = action.slot() {
-                            let update = interface.crafting_output(recipes);
-                            net.send_one(player_entity, update.to_message());
-                        }
-                    }
+                inventory.apply(action, &mut cursor);
+                if let InventorySlot::Crafting(_) = action.slot() {
+                    let update = inventory.craftable(recipes);
+                    net.send_one(player_entity, update.to_message());
                 }
             }
-            InventoryUpdate::ItemStacks(_) | InventoryUpdate::CraftingOutput(_) => {
+            InventoryUpdate::Craft(count) => {
+                inventory.craft(recipes, &mut cursor, count);
+                let stacks = InventoryUpdate::ItemStacks(inventory.crafting_stacks());
+                net.send_one(player_entity, stacks.to_message());
+                let update = inventory.craftable(recipes);
+                net.send_one(player_entity, update.to_message());
+            }
+            InventoryUpdate::TakeCreative(item, count) => {
+                if *game_mode != GameMode::Creative || !items.contains(&item) {
+                    continue;
+                }
+
+                let config = items.get_config(&item);
+                if count == 0 || count > config.stack_size {
+                    continue;
+                }
+
+                ItemStack::new(item, count).put(&mut cursor, count);
+            }
+            InventoryUpdate::PlaceCreative(count) => {
+                if *game_mode != GameMode::Creative {
+                    continue;
+                }
+
+                ItemStack::take(&mut cursor, count);
+            }
+            InventoryUpdate::ItemStacks(_) | InventoryUpdate::Craftable(_) => {
                 net.disconnect(player_entity);
             }
         }

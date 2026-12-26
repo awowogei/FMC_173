@@ -172,36 +172,51 @@
                     "bottom": {
                         "Px": 0.1
                     }
-                },
-                "flex_direction": "ColumnReverse",
-                "align_items": "FlexEnd"
+                }
             },
             "content": {
                 "Button": [
                     {
-                        "path": "count",
+                        "path": "item",
                         "style": {
-                            "top": {
-                                "Px": 1
+                            "width": {
+                                "Percent": 100
                             },
-                            "left": {
-                                "Px": 1
-                            }
+                            "height": {
+                                "Percent": 100
+                            },
+                            "flex_direction": "ColumnReverse",
+                            "align_items": "FlexEnd"
                         },
                         "content": {
-                            "Text": {
-                                "text": "",
-                                "font_size": 8,
-                                "font": "font.otf",
-                                "color": {
-                                    "LinearRgba": {
-                                        "red": 1,
-                                        "green": 1,
-                                        "blue": 1,
-                                        "alpha": 1
+                            "Nodes": [
+                                {
+                                    "path": "count",
+                                    "style": {
+                                        "top": {
+                                            "Px": 1
+                                        },
+                                        "left": {
+                                            "Px": 1
+                                        }
+                                    },
+                                    "content": {
+                                        "Text": {
+                                            "text": "",
+                                            "font_size": 8,
+                                            "font": "font.otf",
+                                            "color": {
+                                                "LinearRgba": {
+                                                    "red": 1,
+                                                    "green": 1,
+                                                    "blue": 1,
+                                                    "alpha": 1
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                            ]
                         }
                     }
                 ]

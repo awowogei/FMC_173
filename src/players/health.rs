@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{interfaces::InterfaceVisibility, items::DroppedItem};
 
 use super::{
-    Equipment, GameMode, Inventory, RespawnEvent,
+    GameMode, Inventory, RespawnEvent,
     movement::{MovementPluginPacket, PlayerVelocity, update_velocity},
 };
 
@@ -169,19 +169,12 @@ fn change_health(
     net: Res<Server>,
     audio: AudioPlayer,
     time: Res<Time>,
-    mut health_query: Query<(
-        Entity,
-        &GameMode,
-        &Transform,
-        &mut Inventory,
-        Mut<Equipment>,
-        Mut<Health>,
-    )>,
+    mut health_query: Query<(Entity, &GameMode, &Transform, &mut Inventory, Mut<Health>)>,
     mut damage_events: MessageReader<PlayerDamageEvent>,
     mut heal_events: MessageReader<HealEvent>,
     mut rng: Local<Rng>,
 ) {
-    for (player_entity, _, _, _, _, mut health) in health_query.iter_mut() {
+    for (player_entity, _, _, _, mut health) in health_query.iter_mut() {
         if let Some(invincibility_timer) = &mut health.invincibility {
             invincibility_timer.tick(time.delta());
             if invincibility_timer.just_finished() {
@@ -201,7 +194,7 @@ fn change_health(
     }
 
     for damage_event in damage_events.read() {
-        let (_, game_mode, transform, mut inventory, mut equipment, mut health) =
+        let (_, game_mode, transform, inventory, mut health) =
             health_query.get_mut(damage_event.player_entity).unwrap();
 
         if health.is_dead() || health.is_invincible() || *game_mode != GameMode::Survival {
@@ -224,13 +217,13 @@ fn change_health(
 
         if health.is_dead() {
             // Reborrow to allow split borrowing
-            let equipment = equipment.into_inner();
+            let inventory = inventory.into_inner();
 
-            for item_stack in inventory.iter_mut().chain([
-                &mut equipment.helmet,
-                &mut equipment.chestplate,
-                &mut equipment.leggings,
-                &mut equipment.boots,
+            for item_stack in inventory.items.iter_mut().chain([
+                &mut inventory.equipment.helmet,
+                &mut inventory.equipment.chestplate,
+                &mut inventory.equipment.leggings,
+                &mut inventory.equipment.boots,
             ]) {
                 if item_stack.is_empty() {
                     continue;
@@ -260,7 +253,7 @@ fn change_health(
     }
 
     for heal_event in heal_events.read() {
-        let (_, _, _, _, _, mut health) = health_query.get_mut(heal_event.player_entity).unwrap();
+        let (_, _, _, _, mut health) = health_query.get_mut(heal_event.player_entity).unwrap();
         let interface_update = health.heal(heal_event.healing);
         net.send_one(heal_event.player_entity, interface_update);
     }

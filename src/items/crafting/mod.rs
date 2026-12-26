@@ -172,7 +172,7 @@ fn load_recipes(mut commands: Commands, items: Res<Items>) {
 /// A square crafting grid.
 ///
 /// Used in combination with a [Recipe] to craft items
-#[derive(Component, Deref, DerefMut, Serialize, Deserialize)]
+#[derive(Deref, DerefMut, Serialize, Deserialize, Clone)]
 pub struct CraftingGrid(Vec<ItemStack>);
 
 impl CraftingGrid {
@@ -248,15 +248,15 @@ enum Pattern {
     Unshaped(unshaped::Pattern),
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct CraftingOutput {
+#[derive(Default, Serialize, Deserialize, Debug)]
+pub struct Craftable {
     item_stack: ItemStack,
     max_craft: u32,
 }
 
-impl CraftingOutput {
-    pub fn item(&self) -> &Item {
-        self.item_stack.item().unwrap()
+impl Craftable {
+    pub fn item(&self) -> Option<&Item> {
+        self.item_stack.item()
     }
 
     pub fn per_craft(&self) -> u32 {
@@ -286,18 +286,20 @@ impl RecipeCollection {
     }
 
     /// Check what item can be crafted from the input.
-    pub fn get_output(&self, input: &CraftingGrid) -> Option<CraftingOutput> {
-        let recipe = self.get_recipe(input)?;
+    pub fn get_craftable(&self, input: &CraftingGrid) -> Craftable {
+        let Some(recipe) = self.get_recipe(input) else {
+            return Craftable::default();
+        };
 
         let max_craft = recipe.get_craftable_amount(input);
         if max_craft == 0 {
-            return None;
+            return Craftable::default();
         }
 
-        Some(CraftingOutput {
+        Craftable {
             item_stack: recipe.output().clone(),
             max_craft,
-        })
+        }
     }
 
     pub fn get_recipe(&self, input: &CraftingGrid) -> Option<&Recipe> {

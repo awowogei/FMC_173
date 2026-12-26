@@ -1,31 +1,37 @@
 use std::ops::{Index, IndexMut};
 
-use fmc_client_api::{self as fmc, MouseButton, prelude::*, ui};
+use fmc_client_api::{self as fmc, Key, MouseButton, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    State,
-    interface::{Allowed, Cursor, Interface, InterfaceItemInteraction, ItemBox},
-    items::{CraftingOutput, ItemStack},
+    Config, InterfaceState, State,
+    crafting::{Craftable, Crafting, CraftingOutput},
+    interface::Interface,
+    item_boxes::{Allowed, InterfaceItemInteraction, ItemBoxes, ItemInterface},
+    item_list::ItemList,
+    items::{ItemId, ItemStack},
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum InventorySlot {
-    Inventory(u8),
+pub enum Inventory {
+    Hotbar(u8),
+    Storage(u8),
     Helmet,
     Chestplate,
     Leggings,
     Boots,
     Crafting(u8),
-    CraftingOutput,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
 pub enum InventoryUpdate {
-    Action(InterfaceItemInteraction<InventorySlot>),
+    Action(InterfaceItemInteraction<Inventory>),
     Equip(usize),
-    ItemStacks(Vec<(InventorySlot, ItemStack)>),
-    CraftingOutput(Option<CraftingOutput>),
+    ItemStacks(Vec<(Inventory, ItemStack)>),
+    Craftable(Craftable),
+    Craft(u32),
+    TakeCreative(ItemId, u32),
+    PlaceCreative(u32),
 }
 
 impl PluginPacket for InventoryUpdate {
@@ -33,130 +39,106 @@ impl PluginPacket for InventoryUpdate {
     const TAG: Option<&'static str> = Some("inventory");
 }
 
-impl InventorySlot {
+impl ItemInterface for Inventory {
+    fn changed(state: &InterfaceState) -> bool {
+        state.inventory.changed()
+    }
+
+    fn stack(self, state: &InterfaceState) -> &ItemStack {
+        &state.inventory[self]
+    }
+
+    fn stack_mut(self, state: &mut InterfaceState) -> &mut ItemStack {
+        &mut state.inventory[self]
+    }
+
+    fn send(interaction: InterfaceItemInteraction<Self>) {
+        fmc::send_server_data(InventoryUpdate::Action(interaction).to_message());
+    }
+
+    fn quick_place_rules(from: Option<Self>) -> Vec<Self> {
+        let hotbar = (0..9).map(Self::Hotbar);
+        let storage = (0..27).map(Self::Storage);
+        let equipment = [Self::Helmet, Self::Chestplate, Self::Leggings, Self::Boots];
+
+        match from {
+            Some(Self::Hotbar(_)) => equipment.into_iter().chain(storage).collect(),
+            Some(Self::Storage(_)) => equipment.into_iter().chain(hotbar).collect(),
+            Some(Self::Helmet | Self::Chestplate | Self::Leggings | Self::Boots) => {
+                storage.chain(hotbar).collect()
+            }
+            Some(Self::Crafting(_)) | None => hotbar.chain(storage).collect(),
+        }
+    }
+
     fn allowed(self) -> Allowed {
         match self {
             Self::Helmet => Allowed::Tag("helmet"),
             Self::Chestplate => Allowed::Tag("chestplate"),
             Self::Leggings => Allowed::Tag("leggings"),
             Self::Boots => Allowed::Tag("boots"),
-            Self::CraftingOutput => Allowed::Nothing,
-            Self::Inventory(_) | Self::Crafting(_) => Allowed::Everything,
+            Self::Hotbar(_) | Self::Storage(_) | Self::Crafting(_) => Allowed::Everything,
         }
-    }
-
-    pub fn offset(self, n: u8) -> Self {
-        match self {
-            Self::Inventory(index) => Self::Inventory(index + n),
-            Self::Crafting(index) => Self::Crafting(index + n),
-            slot => slot,
-        }
-    }
-}
-
-const LAYOUT: [(&str, InventorySlot, u8); 8] = [
-    ("inventory/hotbar", InventorySlot::Inventory(0), 9),
-    ("inventory/inventory", InventorySlot::Inventory(9), 27),
-    ("inventory/equipment/helmet", InventorySlot::Helmet, 1),
-    (
-        "inventory/equipment/chestplate",
-        InventorySlot::Chestplate,
-        1,
-    ),
-    ("inventory/equipment/leggings", InventorySlot::Leggings, 1),
-    ("inventory/equipment/boots", InventorySlot::Boots, 1),
-    (
-        "inventory/inventory/crafting_input",
-        InventorySlot::Crafting(0),
-        4,
-    ),
-    (
-        "inventory/inventory/crafting_output",
-        InventorySlot::CraftingOutput,
-        1,
-    ),
-];
-
-struct Nodes {
-    item_boxes: Vec<(InventorySlot, ItemBox)>,
-    held: ItemBox,
-}
-
-impl Nodes {
-    fn spawn() -> Option<Self> {
-        let held = ItemBox::new(ui::get("inventory/held")?);
-
-        let mut item_boxes = Vec::new();
-        for (path, first, count) in LAYOUT {
-            let container = ui::get(path)?;
-            for n in 0..count {
-                let node = ui::spawn(container, "item_box")?;
-                item_boxes.push((first.offset(n), ItemBox::new(node)));
-            }
-        }
-
-        Some(Self { item_boxes, held })
     }
 }
 
 #[derive(Default)]
-pub struct Inventory {
+pub struct InventoryState {
     pub hotbar: [ItemStack; 9],
     storage: [ItemStack; 27],
     helmet: ItemStack,
     chestplate: ItemStack,
     leggings: ItemStack,
     boots: ItemStack,
-    crafting: [ItemStack; 4],
-    crafting_output: CraftingOutput,
+    crafting_input: [ItemStack; 4],
+    craftable: Craftable,
     equipped: usize,
 }
 
-impl Index<InventorySlot> for Inventory {
+impl Index<Inventory> for InventoryState {
     type Output = ItemStack;
 
-    fn index(&self, slot: InventorySlot) -> &ItemStack {
-        match slot {
-            InventorySlot::Inventory(i @ 0..9) => &self.hotbar[i as usize],
-            InventorySlot::Inventory(i) => &self.storage[i as usize - 9],
-            InventorySlot::Helmet => &self.helmet,
-            InventorySlot::Chestplate => &self.chestplate,
-            InventorySlot::Leggings => &self.leggings,
-            InventorySlot::Boots => &self.boots,
-            InventorySlot::Crafting(i) => &self.crafting[i as usize],
-            InventorySlot::CraftingOutput => &self.crafting_output.stack,
+    fn index(&self, item_box: Inventory) -> &ItemStack {
+        match item_box {
+            Inventory::Hotbar(i) => &self.hotbar[i as usize],
+            Inventory::Storage(i) => &self.storage[i as usize],
+            Inventory::Helmet => &self.helmet,
+            Inventory::Chestplate => &self.chestplate,
+            Inventory::Leggings => &self.leggings,
+            Inventory::Boots => &self.boots,
+            Inventory::Crafting(i) => &self.crafting_input[i as usize],
         }
     }
 }
 
-impl IndexMut<InventorySlot> for Inventory {
-    fn index_mut(&mut self, slot: InventorySlot) -> &mut ItemStack {
-        match slot {
-            InventorySlot::Inventory(i @ 0..9) => &mut self.hotbar[i as usize],
-            InventorySlot::Inventory(i) => &mut self.storage[i as usize - 9],
-            InventorySlot::Helmet => &mut self.helmet,
-            InventorySlot::Chestplate => &mut self.chestplate,
-            InventorySlot::Leggings => &mut self.leggings,
-            InventorySlot::Boots => &mut self.boots,
-            InventorySlot::Crafting(i) => &mut self.crafting[i as usize],
-            InventorySlot::CraftingOutput => &mut self.crafting_output.stack,
+impl IndexMut<Inventory> for InventoryState {
+    fn index_mut(&mut self, item_box: Inventory) -> &mut ItemStack {
+        match item_box {
+            Inventory::Hotbar(i) => &mut self.hotbar[i as usize],
+            Inventory::Storage(i) => &mut self.storage[i as usize],
+            Inventory::Helmet => &mut self.helmet,
+            Inventory::Chestplate => &mut self.chestplate,
+            Inventory::Leggings => &mut self.leggings,
+            Inventory::Boots => &mut self.boots,
+            Inventory::Crafting(i) => &mut self.crafting_input[i as usize],
         }
     }
 }
 
-impl Inventory {
+impl InventoryState {
     pub fn handle_update(&mut self, update: InventoryUpdate) {
         match update {
             InventoryUpdate::ItemStacks(stacks) => {
-                for (slot, stack) in stacks {
-                    self[slot] = stack;
+                for (item_box, stack) in stacks {
+                    self[item_box] = stack;
                 }
             }
-            InventoryUpdate::CraftingOutput(output) => {
-                self.crafting_output = output.unwrap_or_default();
-            }
+            InventoryUpdate::Craftable(craftable) => self.craftable = craftable,
             InventoryUpdate::Equip(index) => self.equipped = index,
-            InventoryUpdate::Action(_) => (),
+            InventoryUpdate::Action(_)
+            | InventoryUpdate::Craft(_)
+            | InventoryUpdate::TakeCreative(..)
+            | InventoryUpdate::PlaceCreative(_) => (),
         }
     }
 
@@ -171,99 +153,121 @@ impl Inventory {
     pub fn equipped(&self) -> usize {
         self.equipped
     }
+}
 
-    pub fn click(
-        &mut self,
-        cursor: &mut Cursor,
-        slot: InventorySlot,
-        button: MouseButton,
-    ) -> Option<InterfaceItemInteraction<InventorySlot>> {
-        if slot == InventorySlot::CraftingOutput {
-            let count = cursor.take_output(&mut self.crafting_output)?;
-            return Some(InterfaceItemInteraction::Take { slot, count });
+impl Crafting for Inventory {
+    fn craftable(state: &InterfaceState) -> &Craftable {
+        &state.inventory.craftable
+    }
+
+    fn craftable_mut(state: &mut InterfaceState) -> &mut Craftable {
+        &mut state.inventory.craftable
+    }
+
+    fn handle_craft(count: u32) {
+        fmc::send_server_data(InventoryUpdate::Craft(count).to_message());
+    }
+}
+
+impl Inventory {
+    pub fn survival_interface() -> Interface {
+        let mut interface = Interface::new("inventory");
+        Inventory::compose::<Inventory>(&mut interface);
+        Inventory::compose_equipment::<Inventory>(&mut interface);
+
+        let container = interface.get("crafting_input");
+        let mut boxes = ItemBoxes::new();
+        for i in 0..4 {
+            boxes.spawn(&mut interface, container, Inventory::Crafting(i));
+        }
+        interface.insert(boxes);
+
+        let output = CraftingOutput::<Inventory>::new(&mut interface, "crafting_output");
+        interface.insert(output);
+
+        interface
+    }
+
+    pub fn creative_interface() -> Interface {
+        let mut interface = Interface::new("creative");
+        interface.captures_keyboard = true;
+
+        Inventory::compose::<Inventory>(&mut interface);
+        Inventory::compose_equipment::<Inventory>(&mut interface);
+
+        let list = ItemList::new(&mut interface, "item_list", take_from_creative_items);
+        interface.insert(list);
+
+        interface
+    }
+
+    pub fn compose<T: ItemInterface + From<Inventory>>(interface: &mut Interface) {
+        let hotbar = interface.get("hotbar");
+        let storage = interface.get("inventory");
+
+        let mut boxes = ItemBoxes::<T>::new();
+        for i in 0..9 {
+            boxes.spawn(interface, hotbar, Inventory::Hotbar(i).into());
+        }
+        for i in 0..27 {
+            boxes.spawn(interface, storage, Inventory::Storage(i).into());
         }
 
-        let action = InterfaceItemInteraction::from_click(slot, button, cursor)?;
-        let stack = &mut self[slot];
-        let moved = match action {
-            InterfaceItemInteraction::Take { count, .. } => cursor.take(stack, count),
-            InterfaceItemInteraction::Place { count, .. } => {
-                cursor.place(stack, slot.allowed(), count)
+        interface.insert(boxes);
+    }
+
+    pub fn compose_equipment<T: ItemInterface + From<Inventory>>(interface: &mut Interface) {
+        let mut boxes = ItemBoxes::<T>::new();
+        for (path, item_box) in [
+            ("equipment/helmet", Inventory::Helmet),
+            ("equipment/chestplate", Inventory::Chestplate),
+            ("equipment/leggings", Inventory::Leggings),
+            ("equipment/boots", Inventory::Boots),
+        ] {
+            let container = interface.get(path);
+            boxes.spawn(interface, container, item_box.into());
+        }
+
+        interface.insert(boxes);
+    }
+}
+
+fn take_from_creative_items(state: &mut State, item: Option<ItemId>, button: MouseButton) {
+    let shift = state.keyboard.pressed(Key::Shift);
+    let cursor = &mut state.cursor.stack;
+    let is_same = item.is_some_and(|item| cursor.item() == ItemStack::new(item, 1).item());
+
+    let update = if !cursor.is_empty() && !is_same {
+        InventoryUpdate::PlaceCreative(cursor.size())
+    } else {
+        let Some(item) = item else {
+            return;
+        };
+        match button {
+            MouseButton::Left => {
+                let count = if shift {
+                    Config::item(item).unwrap().stack_size
+                } else {
+                    1
+                };
+                InventoryUpdate::TakeCreative(item, count)
             }
-        };
-        moved.then_some(action)
-    }
-}
-
-#[derive(Default)]
-pub struct InventoryInterface {
-    nodes: Option<Nodes>,
-}
-
-impl InventoryInterface {
-    fn press(&mut self, state: &mut State, pointer: ui::Pointer) {
-        let Some(target) = pointer.target else {
-            let count = match pointer.button {
-                MouseButton::Left => u32::MAX,
-                MouseButton::Right => 1,
-                MouseButton::Middle => return,
-            };
-            state.cursor.drop(count);
-            return;
-        };
-
-        let Some(slot) = self.slot_at(target.node) else {
-            return;
-        };
-
-        let action = state
-            .inventory
-            .click(&mut state.cursor, slot, pointer.button);
-        if let Some(action) = action {
-            fmc::send_server_data(InventoryUpdate::Action(action).to_message());
+            MouseButton::Right => {
+                if is_same {
+                    InventoryUpdate::PlaceCreative(1)
+                } else {
+                    InventoryUpdate::TakeCreative(item, 1)
+                }
+            }
+            MouseButton::Middle => return,
         }
+    };
+
+    if let InventoryUpdate::TakeCreative(item, count) = update {
+        ItemStack::new(item, count).put(cursor, count);
+    } else if let InventoryUpdate::PlaceCreative(count) = update {
+        cursor.take(count);
     }
 
-    fn slot_at(&self, node: u64) -> Option<InventorySlot> {
-        let nodes = self.nodes.as_ref()?;
-        nodes
-            .item_boxes
-            .iter()
-            .find(|(_, rendered)| rendered.node == node)
-            .map(|(slot, _)| *slot)
-    }
-}
-
-impl Interface for InventoryInterface {
-    fn changed(&self, state: &State) -> bool {
-        state.inventory.changed() || state.cursor.changed()
-    }
-
-    fn render(&mut self, state: &State) {
-        if self.nodes.is_none() {
-            self.nodes = Nodes::spawn();
-        }
-        let Some(nodes) = &mut self.nodes else {
-            return;
-        };
-
-        for (slot, node) in nodes.item_boxes.iter_mut() {
-            node.render(state.inventory[*slot].displayed());
-        }
-        nodes.held.render(state.cursor.0.displayed());
-    }
-
-    fn update(&mut self, state: &mut State) {
-        if let Some(nodes) = &self.nodes
-            && !state.cursor.0.is_empty()
-        {
-            nodes.held.follow_mouse();
-        }
-    }
-
-    fn handle_ui_event(&mut self, state: &mut State, event: ui::Event) {
-        if let ui::Event::Pressed(pointer) = event {
-            self.press(state, pointer);
-        }
-    }
+    fmc::send_server_data(update.to_message());
 }

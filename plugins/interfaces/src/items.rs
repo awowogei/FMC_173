@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use fmc_client_api::ui;
 use serde::{Deserialize, Serialize};
 
 use crate::Config;
@@ -8,9 +9,11 @@ pub type ItemId = u32;
 
 #[derive(Deserialize)]
 pub struct ItemConfig {
+    pub name: String,
     pub image: String,
     pub model: u32,
     pub tags: HashSet<String>,
+    pub stack_size: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -43,6 +46,17 @@ pub struct ItemStack {
 }
 
 impl ItemStack {
+    pub fn new(item_id: ItemId, size: u32) -> Self {
+        Self {
+            item: Some(Item {
+                id: item_id,
+                properties: HashMap::new(),
+            }),
+            size,
+            capacity: Config::item(item_id).unwrap().stack_size,
+        }
+    }
+
     pub fn item(&self) -> Option<&Item> {
         self.item.as_ref()
     }
@@ -97,19 +111,27 @@ impl ItemStack {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Default, Debug)]
-pub struct CraftingOutput {
-    pub stack: ItemStack,
-    max_craft: u32,
-}
+pub fn draw_item(node: u64, item: Option<(ItemId, u32)>) {
+    let count = ui::find(node, "count");
+    let config = item.and_then(|(item, size)| Some((Config::item(item)?, size)));
 
-impl CraftingOutput {
-    pub fn craft(&mut self) -> ItemStack {
-        let crafted = self.stack.clone();
-        self.max_craft -= self.stack.size();
-        if self.max_craft < self.stack.size() {
-            *self = Self::default();
+    match config {
+        Some((config, size)) => {
+            ui::set_image(node, Some(&format!("items/{}", config.image)));
+            if let Some(count) = count {
+                let text = if size > 1 {
+                    size.to_string()
+                } else {
+                    String::new()
+                };
+                ui::set_text(count, &text);
+            }
         }
-        crafted
+        None => {
+            ui::set_image(node, None);
+            if let Some(count) = count {
+                ui::set_text(count, "");
+            }
+        }
     }
 }

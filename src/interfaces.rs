@@ -18,7 +18,10 @@ use fmc::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::items::{DroppedItem, Items};
+use crate::{
+    items::{DroppedItem, Items},
+    players::GameMode,
+};
 
 pub struct InterfacesPlugin;
 impl Plugin for InterfacesPlugin {
@@ -27,6 +30,7 @@ impl Plugin for InterfacesPlugin {
             .add_observer(on_remove_interface)
             .add_observer(on_remove_interface_targets)
             .add_observer(setup)
+            .add_systems(Startup, sort_items)
             .add_systems(Update, (drop_cursor, close_out_of_range));
     }
 }
@@ -290,6 +294,7 @@ fn setup(
     mut commands: Commands,
     net: Res<Server>,
     items: Res<Items>,
+    item_order: Res<ItemOrder>,
     models: Res<Models>,
 ) {
     commands
@@ -300,7 +305,10 @@ fn setup(
         add.entity,
         messages::Plugin::Enable(PluginId::new("interfaces")),
     );
-    net.send_one(add.entity, Config::new(&items, &models).to_message());
+    net.send_one(
+        add.entity,
+        InterfacePacket::config(&items, &item_order, &models).to_message(),
+    );
 }
 
 fn drop_cursor(
@@ -331,25 +339,30 @@ fn drop_cursor(
 }
 
 #[derive(Serialize)]
-struct ItemConfig<'a> {
+pub(crate) struct InterfaceItemConfig<'a> {
+    name: &'a str,
     image: &'a str,
     model: ModelAssetId,
     tags: &'a HashSet<String>,
+    stack_size: u32,
 }
 
 #[derive(Serialize)]
-struct Config<'a> {
-    items: HashMap<ItemId, ItemConfig<'a>>,
-    hand_model: ModelAssetId,
+pub(crate) enum InterfacePacket<'a> {
+    Config {
+        items: HashMap<ItemId, InterfaceItemConfig<'a>>,
+        item_order: &'a [ItemId],
+        hand_model: ModelAssetId,
+    },
+    GameMode(GameMode),
 }
 
-impl PluginPacket for Config<'_> {
+impl PluginPacket for InterfacePacket<'_> {
     const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("config");
 }
 
-impl<'a> Config<'a> {
-    fn new(items: &'a Items, models: &Models) -> Self {
+impl<'a> InterfacePacket<'a> {
+    fn config(items: &'a Items, item_order: &'a ItemOrder, models: &Models) -> Self {
         let configs = items
             .ids()
             .values()
@@ -357,10 +370,12 @@ impl<'a> Config<'a> {
                 let config = items.get_config(id);
                 (
                     *id,
-                    ItemConfig {
+                    InterfaceItemConfig {
+                        name: &config.name,
                         image: &config.image,
                         model: config.model_id,
                         tags: Item::new(*id).tags(),
+                        stack_size: config.stack_size,
                     },
                 )
             })
@@ -368,9 +383,25 @@ impl<'a> Config<'a> {
 
         let hand_model = models.get_config_by_name("hand").expect("No hand model").id;
 
-        Self {
+        Self::Config {
             items: configs,
+            item_order: &item_order.0,
             hand_model,
         }
     }
+}
+
+#[derive(Resource)]
+struct ItemOrder(Vec<ItemId>);
+
+fn sort_items(mut commands: Commands, items: Res<Items>) {
+    let mut order: Vec<ItemId> = items.ids().values().copied().collect();
+    order.sort_by_cached_key(|id| {
+        let config = items.get_config(id);
+        let name = config.name.to_lowercase();
+        let words: Vec<String> = name.rsplit(' ').map(str::to_owned).collect();
+        (config.block.is_none(), words, *id)
+    });
+
+    commands.insert_resource(ItemOrder(order));
 }

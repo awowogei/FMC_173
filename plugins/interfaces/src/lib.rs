@@ -1,6 +1,8 @@
 mod chat;
 mod chest;
+mod crafting;
 mod crafting_table;
+mod cursor;
 mod death;
 mod furnace;
 mod hand;
@@ -8,24 +10,29 @@ mod health;
 mod hotbar;
 mod interface;
 mod inventory;
+mod item_boxes;
+mod item_list;
 mod items;
 mod change_detection;
 
 use std::{collections::HashMap, sync::OnceLock};
 
-use fmc_client_api::{self as fmc, Key, prelude::*, ui};
+use fmc_client_api::{self as fmc, Key, Keyboard, Mouse, MouseButton, input, prelude::*, ui};
 use serde::Deserialize;
 
 use crate::{
-    chat::{Chat, ChatUpdate},
-    chest::{Chest, ChestInterface, ChestUpdate},
-    crafting_table::{CraftingTable, CraftingTableInterface, CraftingTableUpdate},
-    furnace::{Furnace, FurnaceInterface, FurnaceUpdate},
+    chat::{Chat, ChatFeed, ChatState, ChatUpdate},
+    chest::{Chest, ChestState, ChestUpdate},
+    crafting_table::{CraftingTable, CraftingTableState, CraftingTableUpdate},
+    cursor::Cursor,
+    death::Death,
+    furnace::{Furnace, FurnaceState, FurnaceUpdate},
     hand::Hand,
-    health::{Health, HealthUpdate},
-    hotbar::HotbarInterface,
-    interface::{Cursor, Interface, InterfaceVisibility},
-    inventory::{Inventory, InventoryInterface, InventoryUpdate},
+    health::{HealthState, HealthUpdate},
+    hotbar::Hotbar,
+    interface::{Interface, InterfaceVisibility},
+    inventory::{Inventory, InventoryState, InventoryUpdate},
+    item_boxes::ItemBoxSplit,
     items::{ItemConfig, ItemId},
     change_detection::Changed,
 };
@@ -35,12 +42,35 @@ fmc::register_plugin!(InterfacesPlugin);
 #[derive(Deserialize)]
 pub struct Config {
     items: HashMap<ItemId, ItemConfig>,
+    item_order: Vec<ItemId>,
     hand_model: u32,
 }
 
-impl PluginPacket for Config {
+#[derive(Deserialize, Clone, Copy, Default)]
+enum GameMode {
+    #[default]
+    Survival,
+    Creative,
+    Spectator,
+}
+
+impl GameMode {
+    fn inventory(self) -> &'static str {
+        match self {
+            Self::Creative => "creative",
+            Self::Survival | Self::Spectator => "inventory",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+enum InterfacePacket {
+    Config(Config),
+    GameMode(GameMode),
+}
+
+impl PluginPacket for InterfacePacket {
     const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("config");
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -50,71 +80,75 @@ impl Config {
         CONFIG.get()?.items.get(&item_id)
     }
 
+    pub fn items() -> impl Iterator<Item = ItemId> {
+        CONFIG
+            .get()
+            .into_iter()
+            .flat_map(|config| config.item_order.iter().copied())
+    }
+
     pub fn hand_model() -> Option<u32> {
         CONFIG.get().map(|config| config.hand_model)
     }
 }
 
-#[derive(Default)]
-struct Toggle<T: ?Sized> {
-    open: bool,
-    interface: T,
-}
-
-#[derive(Default)]
-struct Interfaces {
-    inventory: Toggle<InventoryInterface>,
-    hotbar: Toggle<HotbarInterface>,
-    furnace: Toggle<FurnaceInterface>,
-    chest: Toggle<ChestInterface>,
-    crafting_table: Toggle<CraftingTableInterface>,
-}
-
-impl Interfaces {
-    fn all(&mut self) -> [&mut Toggle<dyn Interface>; 5] {
-        [
-            &mut self.inventory,
-            &mut self.hotbar,
-            &mut self.furnace,
-            &mut self.chest,
-            &mut self.crafting_table,
-        ]
-    }
-
-    fn get(&mut self, name: &str) -> Option<&mut Toggle<dyn Interface>> {
-        match name {
-            "inventory" => Some(&mut self.inventory),
-            "hotbar" => Some(&mut self.hotbar),
-            "furnace" => Some(&mut self.furnace),
-            "chest" => Some(&mut self.chest),
-            "crafting_table" => Some(&mut self.crafting_table),
-            _ => None,
-        }
-    }
-
-    fn open(&mut self) -> impl Iterator<Item = &mut (dyn Interface + 'static)> {
-        self.all()
-            .into_iter()
-            .filter(|toggle| toggle.open)
-            .map(|toggle| &mut toggle.interface)
-    }
-}
+static INTERFACES: [(&str, fn() -> Interface); 10] = [
+    ("chat", Chat::interface),
+    ("chat_feed", ChatFeed::interface),
+    ("inventory", Inventory::survival_interface),
+    ("creative", Inventory::creative_interface),
+    ("chest", Chest::interface),
+    ("furnace", Furnace::interface),
+    ("crafting_table", CraftingTable::interface),
+    ("hotbar", Hotbar::interface),
+    ("death", Death::interface),
+    ("cursor", Cursor::interface),
+];
 
 #[derive(Default)]
 struct State {
-    pub cursor: Changed<Cursor>,
-    pub inventory: Changed<Inventory>,
-    pub furnace: Changed<Furnace>,
-    pub chest: Changed<Chest>,
-    pub crafting_table: Changed<CraftingTable>,
-    pub health: Health,
-    pub chat: Chat,
+    cursor: Cursor,
+    item_box_split: Changed<ItemBoxSplit>,
+    interfaces: InterfaceState,
+    time: f64,
+    keyboard: Keyboard,
+    mouse: Mouse,
+    typing: bool,
+}
+
+#[derive(Default)]
+struct InterfaceState {
+    inventory: Changed<InventoryState>,
+    furnace: Changed<FurnaceState>,
+    chest: Changed<ChestState>,
+    crafting_table: Changed<CraftingTableState>,
+    health: Changed<HealthState>,
+    chat: Changed<ChatState>,
+}
+
+impl State {
+    pub fn focus_textbox(&mut self, node: u64) {
+        ui::focus_textbox(node);
+        self.typing = true;
+    }
+
+    pub fn unfocus_textbox(&mut self) {
+        if self.typing {
+            ui::unfocus_textbox();
+            self.typing = false;
+        }
+    }
+
+    pub fn is_typing(&self) -> bool {
+        self.typing
+    }
 }
 
 struct InterfacesPlugin {
     state: State,
-    interfaces: Interfaces,
+    interfaces: HashMap<&'static str, Interface>,
     main: Option<String>,
+    game_mode: GameMode,
     hand: Hand,
     initialized: bool,
 }
@@ -126,10 +160,12 @@ impl InterfacesPlugin {
         if !DEFAULTS.contains(&name) {
             if let Some(previous) = self.main.replace(name.to_owned()) {
                 self.hide(&previous);
+                self.state.item_box_split.clear();
             }
             for default in DEFAULTS {
                 self.hide(default);
             }
+            self.show("cursor");
             ui::set_cursor_visible(true);
         }
         self.show(name);
@@ -139,24 +175,34 @@ impl InterfacesPlugin {
         self.hide(name);
         if self.main.as_deref() == Some(name) {
             self.main = None;
+            self.state.item_box_split.clear();
+            self.state.cursor.drop(u32::MAX);
+            self.hide("cursor");
+
             for default in DEFAULTS {
                 self.show(default);
             }
+
             ui::set_cursor_visible(false);
         }
     }
 
     fn show(&mut self, name: &str) {
-        if let Some(toggle) = self.interfaces.get(name) {
-            toggle.interface.render(&self.state);
-            toggle.open = true;
+        if !self.interfaces.contains_key(name)
+            && let Some((key, interface)) = INTERFACES.iter().find(|(key, _)| *key == name)
+        {
+            self.interfaces.insert(*key, interface());
+        }
+
+        if let Some(interface) = self.interfaces.get_mut(name) {
+            interface.open(&mut self.state);
         }
         ui::open(name);
     }
 
     fn hide(&mut self, name: &str) {
-        if let Some(toggle) = self.interfaces.get(name) {
-            toggle.open = false;
+        if let Some(interface) = self.interfaces.get_mut(name) {
+            interface.close(&mut self.state);
         }
         ui::close(name);
     }
@@ -164,18 +210,15 @@ impl InterfacesPlugin {
 
 impl fmc::Plugin for InterfacesPlugin {
     fn new() -> Self {
-        ui::subscribe("death");
-        ui::subscribe("chat");
-        ui::subscribe("inventory");
-        ui::subscribe("hotbar");
-        ui::subscribe("furnace");
-        ui::subscribe("chest");
-        ui::subscribe("crafting_table");
+        for (name, _) in INTERFACES.iter() {
+            ui::subscribe(name);
+        }
 
         Self {
             state: State::default(),
-            interfaces: Interfaces::default(),
+            interfaces: HashMap::new(),
             main: None,
+            game_mode: GameMode::default(),
             hand: Hand::default(),
             initialized: false,
         }
@@ -189,83 +232,99 @@ impl fmc::Plugin for InterfacesPlugin {
             self.initialized = true;
         }
 
-        let keyboard = fmc::get_keyboard();
+        self.state.keyboard = input::get_keyboard();
+        self.state.mouse = input::get_mouse();
+
         match self.main.as_deref() {
             None => {
-                if keyboard.just_pressed(Key::E) {
-                    self.open("inventory");
-                } else if keyboard.just_pressed(Key::T) {
+                if self.state.keyboard.just_pressed(Key::E) {
+                    self.open(self.game_mode.inventory());
+                } else if self.state.keyboard.just_pressed(Key::T) {
                     self.open("chat");
-                    self.state.chat.focus();
                 }
             }
             Some("death") => (),
             Some(name) => {
-                if keyboard.just_pressed(Key::E) {
+                if self.state.keyboard.just_pressed(Key::Escape)
+                    || (self.state.keyboard.just_pressed(Key::E) && !self.state.is_typing())
+                {
                     let name = name.to_owned();
-                    self.state.cursor.drop(u32::MAX);
                     self.close(&name);
                 }
             }
         }
 
-        self.state.chat.update();
-        self.state.health.update();
+        self.state.time += fmc::delta_time() as f64;
 
-        for interface in self.interfaces.open() {
-            interface.update(&mut self.state);
-            if interface.changed(&self.state) {
-                interface.render(&self.state);
-            }
+        if self.state.item_box_split.is_cancelled(&self.state.mouse) {
+            self.state.item_box_split.clear();
         }
+
+        for interface in self.interfaces.values_mut() {
+            interface.update(&mut self.state);
+        }
+
+        if self.state.item_box_split.is_finished(&self.state.mouse) {
+            self.state.item_box_split.clear();
+        }
+
         self.hand.update(&self.state, self.main.is_none());
 
         change_detection::advance_tick();
     }
 
     fn handle_server_data(&mut self, data: PluginData) {
-        if let Some(config) = Config::from_message(&data) {
-            let _ = CONFIG.set(config);
+        if let Some(packet) = InterfacePacket::from_message(&data) {
+            match packet {
+                InterfacePacket::Config(config) => {
+                    let _ = CONFIG.set(config);
+                }
+                InterfacePacket::GameMode(game_mode) => self.game_mode = game_mode,
+            }
         } else if let Some(visibility) = InterfaceVisibility::from_message(&data) {
             match visibility {
                 InterfaceVisibility::Open(name) => self.open(&name),
                 InterfaceVisibility::Close(name) => self.close(&name),
             }
         } else if let Some(update) = InventoryUpdate::from_message(&data) {
-            self.state.inventory.handle_update(update);
+            self.state.interfaces.inventory.handle_update(update);
         } else if let Some(update) = FurnaceUpdate::from_message(&data) {
-            self.state.furnace.handle_update(update);
+            self.state.interfaces.furnace.handle_update(update);
         } else if let Some(update) = ChestUpdate::from_message(&data) {
-            self.state.chest.handle_update(update);
+            self.state.interfaces.chest.handle_update(update);
         } else if let Some(update) = CraftingTableUpdate::from_message(&data) {
-            self.state.crafting_table.handle_update(update);
+            self.state.interfaces.crafting_table.handle_update(update);
         } else if let Some(update) = HealthUpdate::from_message(&data) {
-            self.state.health.handle_update(update);
+            self.state.interfaces.health.handle_update(update);
         } else if let Some(update) = ChatUpdate::from_message(&data) {
-            self.state.chat.handle_update(update);
+            self.state.interfaces.chat.handle_update(update, self.state.time);
         }
     }
 
     fn handle_ui_event(&mut self, event: ui::Event) {
-        let Some(interface) = event
-            .interface_name()
-            .map(str::to_owned)
-            .or_else(|| self.main.clone())
-        else {
+        if let ui::Event::Pressed(_) = &event
+            && self.state.item_box_split.is_active()
+        {
             return;
-        };
+        }
 
-        match interface.as_str() {
-            "death" => death::handle_ui_event(event),
-            "chat" => match event {
-                ui::Event::Focus(true) => self.close("chat"),
-                event => self.state.chat.handle_ui_event(event),
-            },
-            name => {
-                if let Some(toggle) = self.interfaces.get(name) {
-                    toggle.interface.handle_ui_event(&mut self.state, event);
-                }
-            }
+        if let ui::Event::Pressed(pointer) = &event
+            && pointer.target.is_none()
+            && self.main.is_some()
+        {
+            let count = match pointer.button {
+                MouseButton::Left => u32::MAX,
+                MouseButton::Right => 1,
+                MouseButton::Middle => return,
+            };
+            self.state.cursor.drop(count);
+            return;
+        }
+
+        if let Some(name) = event.interface_name()
+            && let Some(interface) = self.interfaces.get_mut(name)
+        {
+            interface.handle_ui_event(&mut self.state, event);
         }
     }
 }

@@ -1,22 +1,30 @@
-use std::ops::{Index, IndexMut};
-
-use fmc_client_api::{self as fmc, MouseButton, prelude::*, ui};
+use fmc_client_api::{self as fmc, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    State,
-    interface::{Allowed, Cursor, Interface, InterfaceItemInteraction, ItemBox},
-    inventory::{InventorySlot, InventoryUpdate},
+    InterfaceState,
+    interface::Interface,
+    inventory::Inventory,
+    item_boxes::{Allowed, InterfaceItemInteraction, ItemBoxes, ItemInterface},
     items::ItemStack,
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ChestSlot(pub u8);
+pub enum Chest {
+    Storage(u8),
+    Inventory(Inventory),
+}
+
+impl From<Inventory> for Chest {
+    fn from(item_box: Inventory) -> Self {
+        Self::Inventory(item_box)
+    }
+}
 
 #[derive(Serialize, Deserialize, Debug)]
 pub enum ChestUpdate {
-    Action(InterfaceItemInteraction<ChestSlot>),
-    ItemStacks(Vec<(ChestSlot, ItemStack)>),
+    Action(InterfaceItemInteraction<Chest>),
+    ItemStacks(Vec<(Chest, ItemStack)>),
 }
 
 impl PluginPacket for ChestUpdate {
@@ -24,173 +32,86 @@ impl PluginPacket for ChestUpdate {
     const TAG: Option<&'static str> = Some("chest");
 }
 
+impl ItemInterface for Chest {
+    fn changed(state: &InterfaceState) -> bool {
+        state.chest.changed() || Inventory::changed(state)
+    }
+
+    fn stack(self, state: &InterfaceState) -> &ItemStack {
+        match self {
+            Self::Storage(i) => &state.chest.storage[i as usize],
+            Self::Inventory(item_box) => item_box.stack(state),
+        }
+    }
+
+    fn stack_mut(self, state: &mut InterfaceState) -> &mut ItemStack {
+        match self {
+            Self::Storage(i) => &mut state.chest.storage[i as usize],
+            Self::Inventory(item_box) => item_box.stack_mut(state),
+        }
+    }
+
+    fn send(interaction: InterfaceItemInteraction<Self>) {
+        fmc::send_server_data(ChestUpdate::Action(interaction).to_message());
+    }
+
+    fn quick_place_rules(from: Option<Self>) -> Vec<Self> {
+        match from {
+            Some(Self::Inventory(_)) => (0..27).map(Self::Storage).collect(),
+            Some(Self::Storage(_)) | None => {
+                let hotbar = (0..9).map(Inventory::Hotbar);
+                let storage = (0..27).map(Inventory::Storage);
+                hotbar.chain(storage).map(Self::Inventory).collect()
+            }
+        }
+    }
+
+    fn allowed(self) -> Allowed {
+        match self {
+            Self::Storage(_) => Allowed::Everything,
+            Self::Inventory(item_box) => item_box.allowed(),
+        }
+    }
+}
+
 #[derive(Default)]
-pub struct Chest {
+pub struct ChestState {
     storage: [ItemStack; 27],
 }
 
-impl Index<ChestSlot> for Chest {
-    type Output = ItemStack;
-
-    fn index(&self, ChestSlot(index): ChestSlot) -> &ItemStack {
-        &self.storage[index as usize]
-    }
-}
-
-impl IndexMut<ChestSlot> for Chest {
-    fn index_mut(&mut self, ChestSlot(index): ChestSlot) -> &mut ItemStack {
-        &mut self.storage[index as usize]
-    }
-}
-
-impl Chest {
+impl ChestState {
     pub fn handle_update(&mut self, update: ChestUpdate) {
         match update {
             ChestUpdate::ItemStacks(stacks) => {
-                for (slot, stack) in stacks {
-                    self[slot] = stack;
+                for (item_box, stack) in stacks {
+                    if let Chest::Storage(i) = item_box {
+                        self.storage[i as usize] = stack;
+                    }
                 }
             }
             ChestUpdate::Action(_) => (),
         }
     }
-
-    fn click(
-        &mut self,
-        cursor: &mut Cursor,
-        slot: ChestSlot,
-        button: MouseButton,
-    ) -> Option<InterfaceItemInteraction<ChestSlot>> {
-        let action = InterfaceItemInteraction::from_click(slot, button, cursor)?;
-        let stack = &mut self[slot];
-        let moved = match action {
-            InterfaceItemInteraction::Take { count, .. } => cursor.take(stack, count),
-            InterfaceItemInteraction::Place { count, .. } => {
-                cursor.place(stack, Allowed::Everything, count)
-            }
-        };
-        moved.then_some(action)
-    }
 }
 
-#[derive(Clone, Copy)]
-enum Slot {
-    Inventory(InventorySlot),
-    Chest(ChestSlot),
-}
-
-const LAYOUT: [(&str, Slot, u8); 3] = [
-    ("chest/chest", Slot::Chest(ChestSlot(0)), 27),
-    ("chest/hotbar", Slot::Inventory(InventorySlot::Inventory(0)), 9),
-    ("chest/inventory", Slot::Inventory(InventorySlot::Inventory(9)), 27),
-];
-
-struct Nodes {
-    item_boxes: Vec<(Slot, ItemBox)>,
-    held: ItemBox,
-}
-
-impl Nodes {
-    fn spawn() -> Option<Self> {
-        let held = ItemBox::new(ui::get("chest/held")?);
-
-        let mut item_boxes = Vec::new();
-        for (path, first, count) in LAYOUT {
-            let container = ui::get(path)?;
-            for n in 0..count {
-                let slot = match first {
-                    Slot::Inventory(slot) => Slot::Inventory(slot.offset(n)),
-                    Slot::Chest(ChestSlot(index)) => Slot::Chest(ChestSlot(index + n)),
-                };
-                let node = ui::spawn(container, "item_box")?;
-                item_boxes.push((slot, ItemBox::new(node)));
-            }
-        }
-
-        Some(Self { item_boxes, held })
-    }
-}
-
-#[derive(Default)]
-pub struct ChestInterface {
-    nodes: Option<Nodes>,
-}
-
-impl ChestInterface {
-    fn press(&mut self, state: &mut State, pointer: ui::Pointer) {
-        let Some(target) = pointer.target else {
-            let count = match pointer.button {
-                MouseButton::Left => u32::MAX,
-                MouseButton::Right => 1,
-                MouseButton::Middle => return,
-            };
-            state.cursor.drop(count);
-            return;
-        };
-
-        match self.slot_at(target.node) {
-            Some(Slot::Inventory(slot)) => {
-                let action = state
-                    .inventory
-                    .click(&mut state.cursor, slot, pointer.button);
-                if let Some(action) = action {
-                    fmc::send_server_data(InventoryUpdate::Action(action).to_message());
-                }
-            }
-            Some(Slot::Chest(slot)) => {
-                let action = state.chest.click(&mut state.cursor, slot, pointer.button);
-                if let Some(action) = action {
-                    fmc::send_server_data(ChestUpdate::Action(action).to_message());
-                }
-            }
-            None => (),
-        }
+impl Chest {
+    pub fn interface() -> Interface {
+        let mut interface = Interface::new("chest");
+        interface.captures_keyboard = true;
+        Chest::compose(&mut interface);
+        Inventory::compose::<Chest>(&mut interface);
+        Inventory::compose_equipment::<Chest>(&mut interface);
+        interface
     }
 
-    fn slot_at(&self, node: u64) -> Option<Slot> {
-        let nodes = self.nodes.as_ref()?;
-        nodes
-            .item_boxes
-            .iter()
-            .find(|(_, rendered)| rendered.node == node)
-            .map(|(slot, _)| *slot)
-    }
-}
+    fn compose(interface: &mut Interface) {
+        let container = interface.get("chest");
 
-impl Interface for ChestInterface {
-    fn changed(&self, state: &State) -> bool {
-        state.chest.changed() || state.inventory.changed() || state.cursor.changed()
-    }
-
-    fn render(&mut self, state: &State) {
-        if self.nodes.is_none() {
-            self.nodes = Nodes::spawn();
+        let mut boxes = ItemBoxes::new();
+        for i in 0..27 {
+            boxes.spawn(interface, container, Chest::Storage(i));
         }
-        let Some(nodes) = &mut self.nodes else {
-            return;
-        };
 
-        for (slot, node) in nodes.item_boxes.iter_mut() {
-            let stack = match *slot {
-                Slot::Inventory(slot) => &state.inventory[slot],
-                Slot::Chest(slot) => &state.chest[slot],
-            };
-            node.render(stack.displayed());
-        }
-        nodes.held.render(state.cursor.0.displayed());
-    }
-
-    fn update(&mut self, state: &mut State) {
-        if let Some(nodes) = &self.nodes
-            && !state.cursor.0.is_empty()
-        {
-            nodes.held.follow_mouse();
-        }
-    }
-
-    fn handle_ui_event(&mut self, state: &mut State, event: ui::Event) {
-        if let ui::Event::Pressed(pointer) = event {
-            self.press(state, pointer);
-        }
+        interface.insert(boxes);
     }
 }

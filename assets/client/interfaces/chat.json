@@ -62,7 +62,9 @@
             "alpha": 0.5
           }
         },
-        "content": "TextBox"
+        "content": {
+          "TextBox": {}
+        }
       }
     ]
   },

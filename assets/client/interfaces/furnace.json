@@ -13,6 +13,12 @@
             {
                 "image": "furnace.png",
                 "style": {
+                    "width": {
+                        "Px": 207.75
+                    },
+                    "height": {
+                        "Px": 212.5
+                    },
                     "margin": {
                         "left": "Auto",
                         "right": "Auto",
@@ -26,20 +32,20 @@
                             "path": "hotbar",
                             "style": {
                                 "position_type": "Absolute",
+                                "column_gap": {
+                                    "Px": 1.25
+                                },
                                 "left": {
-                                    "Px": 10
+                                    "Px": 32
                                 },
                                 "top": {
-                                    "Px": 146
+                                    "Px": 183
                                 },
                                 "width": {
                                     "Px": 168
                                 },
                                 "height": {
-                                    "Px": 16
-                                },
-                                "column_gap": {
-                                    "Px": 5
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -48,23 +54,92 @@
                             "style": {
                                 "position_type": "Absolute",
                                 "flex_wrap": "Wrap",
+                                "column_gap": {
+                                    "Px": 1.25
+                                },
                                 "left": {
-                                    "Px": 10
+                                    "Px": 32
                                 },
                                 "top": {
-                                    "Px": 80
+                                    "Px": 124
                                 },
                                 "width": {
                                     "Px": 168
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 52.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/helmet",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
                                 },
-                                "column_gap": {
-                                    "Px": 5
+                                "top": {
+                                    "Px": 124
                                 },
-                                "row_gap": {
-                                    "Px": 4
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/chestplate",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 143.75
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/leggings",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 163.25
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
+                                }
+                            }
+                        },
+                        {
+                            "path": "equipment/boots",
+                            "style": {
+                                "position_type": "Absolute",
+                                "left": {
+                                    "Px": 8.25
+                                },
+                                "top": {
+                                    "Px": 183
+                                },
+                                "width": {
+                                    "Px": 17.5
+                                },
+                                "height": {
+                                    "Px": 17.5
                                 }
                             }
                         },
@@ -72,17 +147,19 @@
                             "path": "fuel",
                             "style": {
                                 "position_type": "Absolute",
+                                "align_items": "Center",
+                                "justify_content": "Center",
                                 "left": {
-                                    "Px": 63
+                                    "Px": 94.5
                                 },
                                 "top": {
-                                    "Px": 52
+                                    "Px": 74.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 }
                             }
                         },
@@ -90,17 +167,19 @@
                             "path": "crucible",
                             "style": {
                                 "position_type": "Absolute",
+                                "align_items": "Center",
+                                "justify_content": "Center",
                                 "left": {
-                                    "Px": 63
+                                    "Px": 60.5
                                 },
                                 "top": {
-                                    "Px": 15
+                                    "Px": 35.5
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 }
                             }
                         },
@@ -108,17 +187,19 @@
                             "path": "output",
                             "style": {
                                 "position_type": "Absolute",
+                                "align_items": "Center",
+                                "justify_content": "Center",
                                 "left": {
-                                    "Px": 109
+                                    "Px": 128.5
                                 },
                                 "top": {
-                                    "Px": 33
+                                    "Px": 35.5
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 },
                                 "height": {
-                                    "Px": 16
+                                    "Px": 18.75
                                 }
                             }
                         },
@@ -128,67 +209,79 @@
                                 "position_type": "Absolute",
                                 "flex_direction": "ColumnReverse",
                                 "left": {
-                                    "Px": 63
+                                    "Px": 95.75
                                 },
                                 "top": {
-                                    "Px": 35
+                                    "Px": 56.5
                                 },
                                 "width": {
-                                    "Px": 13
+                                    "Px": 16.25
                                 },
                                 "height": {
-                                    "Px": 12
+                                    "Px": 15
                                 }
                             },
                             "content": {
                                 "Nodes": [
                                     {
                                         "path": "0",
-                                        "image": "furnace_flames_1.png"
+                                        "image": "furnace_flames_1.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "1",
-                                        "image": "furnace_flames_2.png"
+                                        "image": "furnace_flames_2.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "2",
-                                        "image": "furnace_flames_3.png"
+                                        "image": "furnace_flames_3.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "3",
-                                        "image": "furnace_flames_4.png"
+                                        "image": "furnace_flames_4.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "4",
-                                        "image": "furnace_flames_5.png"
+                                        "image": "furnace_flames_5.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "5",
-                                        "image": "furnace_flames_6.png"
+                                        "image": "furnace_flames_6.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "6",
-                                        "image": "furnace_flames_7.png"
+                                        "image": "furnace_flames_7.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "7",
-                                        "image": "furnace_flames_8.png"
+                                        "image": "furnace_flames_8.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "8",
-                                        "image": "furnace_flames_9.png"
+                                        "image": "furnace_flames_9.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "9",
-                                        "image": "furnace_flames_10.png"
+                                        "image": "furnace_flames_10.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "10",
-                                        "image": "furnace_flames_11.png"
+                                        "image": "furnace_flames_11.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     },
                                     {
                                         "path": "11",
-                                        "image": "furnace_flames_12.png"
+                                        "image": "furnace_flames_12.png",
+                                        "style": { "width": { "Px": 16.25 }, "height": { "Px": 1.25 } }
                                     }
                                 ]
                             }
@@ -199,135 +292,101 @@
                                 "position_type": "Absolute",
                                 "align_items": "Center",
                                 "left": {
-                                    "Px": 85
+                                    "Px": 93.25
                                 },
                                 "top": {
-                                    "Px": 34
+                                    "Px": 36.75
                                 },
                                 "width": {
-                                    "Px": 16
+                                    "Px": 20
                                 },
                                 "height": {
-                                    "Px": 14
+                                    "Px": 16.25
                                 }
                             },
                             "content": {
                                 "Nodes": [
                                     {
                                         "path": "0",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "1",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "2",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "3",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "4",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "5",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "6",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "7",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "8",
-                                        "image": "furnace_progress_bar.png"
+                                        "image": "furnace_progress_bar.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "9",
-                                        "image": "furnace_progress_arrow_1.png"
+                                        "image": "furnace_progress_arrow_1.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 16.25 } }
                                     },
                                     {
                                         "path": "10",
-                                        "image": "furnace_progress_arrow_2.png"
+                                        "image": "furnace_progress_arrow_2.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 13.75 } }
                                     },
                                     {
                                         "path": "11",
-                                        "image": "furnace_progress_arrow_3.png"
+                                        "image": "furnace_progress_arrow_3.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 11.25 } }
                                     },
                                     {
                                         "path": "12",
-                                        "image": "furnace_progress_arrow_4.png"
+                                        "image": "furnace_progress_arrow_4.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 8.75 } }
                                     },
                                     {
                                         "path": "13",
-                                        "image": "furnace_progress_arrow_5.png"
+                                        "image": "furnace_progress_arrow_5.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 6.25 } }
                                     },
                                     {
                                         "path": "14",
-                                        "image": "furnace_progress_arrow_6.png"
+                                        "image": "furnace_progress_arrow_6.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 3.75 } }
                                     },
                                     {
                                         "path": "15",
-                                        "image": "furnace_progress_arrow_7.png"
+                                        "image": "furnace_progress_arrow_7.png",
+                                        "style": { "width": { "Px": 1.25 }, "height": { "Px": 1.25 } }
                                     }
                                 ]
-                            }
-                        }
-                    ]
-                }
-            },
-            {
-                "path": "held",
-                "style": {
-                    "position_type": "Absolute",
-                    "left": {
-                        "Px": 0
-                    },
-                    "top": {
-                        "Px": 0
-                    },
-                    "width": {
-                        "Px": 14
-                    },
-                    "height": {
-                        "Px": 15.8
-                    },
-                    "flex_direction": "ColumnReverse",
-                    "align_items": "FlexEnd"
-                },
-                "content": {
-                    "Nodes": [
-                        {
-                            "path": "count",
-                            "style": {
-                                "top": {
-                                    "Px": 1
-                                },
-                                "left": {
-                                    "Px": 2
-                                }
-                            },
-                            "content": {
-                                "Text": {
-                                    "text": "",
-                                    "font_size": 8,
-                                    "font": "font.otf",
-                                    "color": {
-                                        "LinearRgba": {
-                                            "red": 1,
-                                            "green": 1,
-                                            "blue": 1,
-                                            "alpha": 1
-                                        }
-                                    }
-                                }
                             }
                         }
                     ]
@@ -339,48 +398,71 @@
         "item_box": {
             "style": {
                 "width": {
-                    "Px": 14
+                    "Px": 17.5
                 },
                 "height": {
-                    "Px": 15.8
+                    "Px": 17.5
                 },
-                "margin": {
-                    "top": {
-                        "Px": 0.1
-                    },
-                    "bottom": {
-                        "Px": 0.1
-                    }
-                },
-                "flex_direction": "ColumnReverse",
-                "align_items": "FlexEnd"
+                "align_items": "Center",
+                "justify_content": "Center"
             },
             "content": {
                 "Button": [
                     {
-                        "path": "count",
+                        "path": "item",
                         "style": {
-                            "top": {
-                                "Px": 1
+                            "width": {
+                                "Px": 15.5
                             },
-                            "left": {
-                                "Px": 2
-                            }
+                            "height": {
+                                "Px": 15
+                            },
+                            "padding": {
+                                "left": {
+                                    "Px": 0.75
+                                },
+                                "right": {
+                                    "Px": 0.75
+                                },
+                                "top": {
+                                    "Px": 0.5
+                                },
+                                "bottom": {
+                                    "Px": 0.5
+                                }
+                            },
+                            "flex_direction": "ColumnReverse",
+                            "align_items": "FlexEnd"
                         },
                         "content": {
-                            "Text": {
-                                "text": "",
-                                "font_size": 8,
-                                "font": "font.otf",
-                                "color": {
-                                    "LinearRgba": {
-                                        "red": 1,
-                                        "green": 1,
-                                        "blue": 1,
-                                        "alpha": 1
+                            "Nodes": [
+                                {
+                                    "path": "count",
+                                    "style": {
+                                        "top": {
+                                            "Px": 1
+                                        },
+                                        "left": {
+                                            "Px": 2
+                                        }
+                                    },
+                                    "content": {
+                                        "Text": {
+                                            "text": "",
+                                            "font_size": 8,
+                                            "font": "font.otf",
+                                            "color": {
+                                                "LinearRgba": {
+                                                    "red": 1,
+                                                    "green": 1,
+                                                    "blue": 1,
+                                                    "alpha": 1
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                            ]
                         }
                     }
                 ]
