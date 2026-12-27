@@ -3,5 +3,7 @@
     "image": "coal_ore.png",
     "block": "coal_ore",
     "model": "coal_ore",
-    "stack_size": 64
+    "stack_size": 64,
+    "tags": ["fuel"],
+    "fuel": 80.0
 }
