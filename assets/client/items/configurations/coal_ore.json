@@ -2,7 +2,7 @@
     "name": "Coal Ore",
     "image": "coal_ore.png",
     "block": "coal_ore",
-    "model": "coal_ore",
+    "model": "coal",
     "stack_size": 64,
     "tags": ["fuel"],
     "fuel": 80.0
