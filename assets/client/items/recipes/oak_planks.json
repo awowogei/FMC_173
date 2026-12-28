@@ -7,5 +7,14 @@
         ],
         "output_item": "oak_planks",
         "output_amount": 4
+    },
+    {
+        "collection_name": "crafting",
+        "pattern_type": "shaped",
+        "pattern": [
+            [["birch_log", 1]]
+        ],
+        "output_item": "oak_planks",
+        "output_amount": 4
     }
 ]
