@@ -161,7 +161,7 @@ fn setup(
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
 const JUMP_VELOCITY: f64 = 9.6;
-const WALKING_SPEED: f64 = 3.0;
+const WALKING_SPEED: f64 = 2.0;
 
 fn follow_path(
     time: Res<Time>,

@@ -178,7 +178,7 @@ fn actions(
         if distance < 1.5 && spider.attack_timer.is_finished() {
             spider.attack_timer.reset();
 
-            let horizontal = transform.forward().xz().normalize() * 10.0;
+            let horizontal = transform.forward().xz().normalize() * 6.5;
             let knock_back = DVec3::new(horizontal.x, 7.5, horizontal.y);
             damage_event_writer.write(PlayerDamageEvent {
                 player_entity,
@@ -214,7 +214,7 @@ fn actions(
                 continue;
             }
 
-            let horizontal = transform.forward().xz() * 10.0;
+            let horizontal = transform.forward().xz() * 4.0;
             physics.velocity.x = horizontal.x;
             physics.velocity.z = horizontal.y;
             physics.velocity.y += JUMP_VELOCITY;

@@ -169,10 +169,7 @@ fn update_held_model(
     mut commands: Commands,
     models: Res<Models>,
     items: Res<Items>,
-    mut players: Query<
-        (Entity, &Inventory, &mut Hand, &mut AnimationPlayer),
-        Changed<Inventory>,
-    >,
+    mut players: Query<(Entity, &Inventory, &mut Hand, &mut AnimationPlayer), Changed<Inventory>>,
 ) {
     const HAND_POSITION: DVec3 = DVec3::new(0.0625, -0.5, -0.125);
     const BLOCK_SCALE: f64 = 0.334;

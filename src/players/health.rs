@@ -152,7 +152,7 @@ fn fall_damage(
                 });
             }
             fall_damage.hearts = 0;
-        } else if velocity > -3.5 {
+        } else if velocity > -5.0 {
             // If you move slowly downwards you should take no damage
             fall_damage.hearts = 0;
         } else {
@@ -230,8 +230,8 @@ fn change_health(
                 }
 
                 let random_direction = (rng.next_f32() * std::f32::consts::TAU) as f64;
-                let velocity_x = random_direction.sin() as f64 * 7.5 * rng.next_f32() as f64;
-                let velocity_z = random_direction.cos() as f64 * 7.5 * rng.next_f32() as f64;
+                let velocity_x = random_direction.sin() as f64 * 4.0 * rng.next_f32() as f64;
+                let velocity_z = random_direction.cos() as f64 * 4.0 * rng.next_f32() as f64;
                 let velocity_y = 6.5;
 
                 let new_item_stack = std::mem::take(item_stack);

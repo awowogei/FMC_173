@@ -239,7 +239,7 @@ fn hunt_player(
 // Formula for how much speed you need to reach a height
 // sqrt(2 * gravity * wanted height(1.4)) + some for air resistance
 const JUMP_VELOCITY: f64 = 9.6;
-const HUNTING_SPEED: f64 = 3.0;
+const HUNTING_SPEED: f64 = 2.0;
 const WANDER_SPEED: f64 = 1.0;
 
 fn follow_path(
@@ -295,11 +295,15 @@ fn follow_path(
 }
 
 fn attack(
-    zombies: Query<(&Zombie, &GlobalTransform)>,
+    zombies: Query<(&Zombie, &MobHealth, &GlobalTransform)>,
     players: Query<&GlobalTransform, With<Player>>,
     mut damage_event_writer: MessageWriter<PlayerDamageEvent>,
 ) {
-    for (zombie, zombie_transform) in zombies.iter() {
+    for (zombie, health, zombie_transform) in zombies.iter() {
+        if health.is_dead() {
+            continue;
+        }
+
         let Some(target) = zombie.target else {
             continue;
         };
@@ -312,7 +316,7 @@ fn attack(
             .distance_squared(player_transform.translation())
             < 4.0
         {
-            let horizontal = zombie_transform.forward().xz().normalize() * 15.0;
+            let horizontal = zombie_transform.forward().xz().normalize() * 9.0;
             let knock_back = DVec3::new(horizontal.x, 7.0, horizontal.y);
             damage_event_writer.write(PlayerDamageEvent {
                 player_entity: target,

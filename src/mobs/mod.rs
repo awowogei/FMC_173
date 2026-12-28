@@ -784,8 +784,8 @@ fn damage_mobs(
 
                 while let Some(item_stack) = dropped.pop() {
                     let random_direction = (rng.next_f32() * std::f32::consts::TAU) as f64;
-                    let velocity_x = random_direction.sin() as f64 * 7.5 * rng.next_f32() as f64;
-                    let velocity_z = random_direction.cos() as f64 * 7.5 * rng.next_f32() as f64;
+                    let velocity_x = random_direction.sin() as f64 * 3.5 * rng.next_f32() as f64;
+                    let velocity_z = random_direction.cos() as f64 * 3.5 * rng.next_f32() as f64;
                     let velocity_y = 8.5;
                     commands.spawn((
                         DroppedItem::new(item_stack),

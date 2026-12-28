@@ -331,7 +331,7 @@ fn drop_cursor(
             DroppedItem::new(dropped),
             Transform::from_translation(position),
             Physics {
-                velocity: camera.forward() * 6.0,
+                velocity: camera.forward() * 3.0,
                 ..default()
             },
         ));
