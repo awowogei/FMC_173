@@ -50,13 +50,13 @@ impl Plugin for PlayerPlugin {
             .add_plugins(health::HealthPlugin)
             .add_plugins(hand::HandPlugin)
             .add_plugins(movement::MovementPlugin)
+            .add_observer(add_player)
             .add_systems(
                 Update,
                 (
                     on_gamemode_update,
                     handle_gamemode_command.after(CommandSystems::Dispatch),
                     handle_gui_settings,
-                    (add_players, ApplyDeferred).chain(),
                     respawn_players,
                     rotate_player_model,
                 ),
@@ -282,57 +282,59 @@ impl PlayerSave {
     }
 }
 
-fn add_players(
+fn add_player(
+    add: On<Add<Player>>,
     mut commands: Commands,
     net: Res<Server>,
     settings: Res<Settings>,
     database: Res<Database>,
     models: Res<Models>,
     mut respawn_events: MessageWriter<RespawnEvent>,
-    added_players: Query<(Entity, &Player), Added<Player>>,
+    player_query: Query<&Player>,
 ) {
-    for (player_entity, player) in added_players.iter() {
-        let bundle = if let Some(save) = PlayerSave::load(&player.username, &database) {
-            PlayerBundle::from(save)
-        } else {
-            respawn_events.write(RespawnEvent { player_entity });
-            PlayerBundle::new(settings.game_mode)
-        };
+    let player_entity = add.entity;
+    let player = player_query.get(player_entity).unwrap();
 
-        net.send_one(
-            player_entity,
-            messages::Plugin::Enable(PluginId::new("movement")),
-        );
+    let bundle = if let Some(save) = PlayerSave::load(&player.username, &database) {
+        PlayerBundle::from(save)
+    } else {
+        respawn_events.write(RespawnEvent { player_entity });
+        PlayerBundle::new(settings.game_mode)
+    };
 
-        net.send_one(
-            player_entity,
-            messages::PlayerPosition {
-                position: bundle.transform.translation,
-            },
-        );
+    net.send_one(
+        player_entity,
+        messages::Plugin::Enable(PluginId::new("movement")),
+    );
 
-        net.send_one(
-            player_entity,
-            messages::PlayerRotation {
-                rotation: bundle.camera.rotation.as_quat(),
-            },
-        );
+    net.send_one(
+        player_entity,
+        messages::PlayerPosition {
+            position: bundle.transform.translation,
+        },
+    );
 
-        let model = models.get_config_by_name("player").unwrap();
+    net.send_one(
+        player_entity,
+        messages::PlayerRotation {
+            rotation: bundle.camera.rotation.as_quat(),
+        },
+    );
 
-        let mut animation_player = AnimationPlayer::default();
-        animation_player.play(model.animations["idle"]).repeat();
+    let model = models.get_config_by_name("player").unwrap();
 
-        let mut model_observers = Observers::default();
-        model_observers.exclude(player_entity);
+    let mut animation_player = AnimationPlayer::default();
+    animation_player.play(model.animations["idle"]).repeat();
 
-        commands.entity(player_entity).insert((
-            bundle,
-            Model::Asset(model.id),
-            animation_player,
-            model_observers,
-        ));
-    }
+    let mut model_observers = Observers::default();
+    model_observers.exclude(player_entity);
+
+    commands.entity(player_entity).insert((
+        bundle,
+        Model::Asset(model.id),
+        animation_player,
+        model_observers,
+    ));
 }
 
 #[derive(QueryData)]
