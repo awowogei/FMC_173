@@ -5,7 +5,7 @@ use crate::{
     health::Health,
     interface::{Composable, Interface},
     inventory::Inventory,
-    item_boxes::ItemBoxes,
+    item_boxes::{ItemBoxes, ItemInterface},
 };
 
 const KEYS: [Key; 9] = [
@@ -93,6 +93,13 @@ impl Composable for Hotbar {
             let step = if scroll > 0.0 { -1 } else { 1 };
             let index = (state.interfaces.inventory.equipped() as i32 + step).rem_euclid(9);
             state.interfaces.inventory.equip(index as usize);
+        }
+
+        if state.keyboard.just_pressed(Key::Q) {
+            let equipped = Inventory::Hotbar(state.interfaces.inventory.equipped() as u8);
+            if equipped.take(state, 1) {
+                Inventory::drop_cursor(state, 1);
+            }
         }
     }
 }

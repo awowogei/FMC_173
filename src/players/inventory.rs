@@ -245,7 +245,7 @@ fn handle_inventory(
             }
             InventoryUpdate::Action(action) => {
                 inventory.apply(action, &mut cursor);
-                if let InventorySlot::Crafting(_) = action.slot() {
+                if let Some(InventorySlot::Crafting(_)) = action.slot() {
                     let update = inventory.craftable(recipes);
                     net.send_one(player_entity, update.to_message());
                 }

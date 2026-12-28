@@ -9,12 +9,12 @@ use fmc::{
     networking::Server,
     physics::Physics,
     players::{Camera, Player},
-    plugins::PluginMessage,
     prelude::*,
     protocol::{
         messages,
         plugins::{PluginId, PluginPacket},
     },
+    random::Rng,
 };
 use serde::{Deserialize, Serialize};
 
@@ -26,8 +26,7 @@ use crate::{
 pub struct InterfacesPlugin;
 impl Plugin for InterfacesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugin_message::<DropCursor>()
-            .add_observer(on_remove_interface)
+        app.add_observer(on_remove_interface)
             .add_observer(on_remove_interface_targets)
             .add_observer(setup)
             .add_systems(Startup, sort_items)
@@ -193,12 +192,14 @@ fn close_out_of_range(
 pub enum InterfaceItemInteraction<S> {
     Take { slot: S, count: u32 },
     Place { slot: S, count: u32 },
+    Drop { count: u32 },
 }
 
 impl<S: Copy> InterfaceItemInteraction<S> {
-    pub fn slot(&self) -> S {
+    pub fn slot(&self) -> Option<S> {
         match *self {
-            Self::Take { slot, .. } | Self::Place { slot, .. } => slot,
+            Self::Take { slot, .. } | Self::Place { slot, .. } => Some(slot),
+            Self::Drop { .. } => None,
         }
     }
 }
@@ -241,20 +242,25 @@ pub trait ItemInterface {
                     cursor.place(stack, &allowed, count);
                 }
             }
+            InterfaceItemInteraction::Drop { count } => cursor.drop(count),
         }
     }
 }
 
 #[derive(Component, Default, Deref, DerefMut)]
-pub struct InterfaceCursor(ItemStack);
+pub struct InterfaceCursor {
+    #[deref]
+    stack: ItemStack,
+    dropped: Vec<ItemStack>,
+}
 
 impl InterfaceCursor {
     pub fn take(&mut self, stack: &mut ItemStack, count: u32) {
-        stack.put(&mut self.0, count);
+        stack.put(&mut self.stack, count);
     }
 
     pub fn place(&mut self, stack: &mut ItemStack, allowed: &Allowed, count: u32) {
-        let Some(item) = self.0.item() else {
+        let Some(item) = self.stack.item() else {
             return;
         };
 
@@ -263,19 +269,18 @@ impl InterfaceCursor {
         }
 
         if stack.is_empty() || stack.item() == Some(item) {
-            self.0.put(stack, count);
+            self.stack.put(stack, count);
         } else {
-            std::mem::swap(&mut self.0, stack);
+            std::mem::swap(&mut self.stack, stack);
         }
     }
-}
 
-#[derive(Serialize, Deserialize, Debug)]
-struct DropCursor(pub u32);
-
-impl PluginPacket for DropCursor {
-    const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("cursor");
+    pub fn drop(&mut self, count: u32) {
+        let stack = self.stack.take(count);
+        if !stack.is_empty() {
+            self.dropped.push(stack);
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -313,28 +318,27 @@ fn setup(
 
 fn drop_cursor(
     mut commands: Commands,
-    mut drops: MessageReader<PluginMessage<DropCursor>>,
-    mut players: Query<(&mut InterfaceCursor, &GlobalTransform, &Camera), With<Player>>,
+    mut players: Query<
+        (&mut InterfaceCursor, &GlobalTransform, &Camera),
+        (With<Player>, Changed<InterfaceCursor>),
+    >,
+    mut rng: Local<Rng>,
 ) {
-    for drop in drops.read() {
-        let Ok((mut cursor, transform, camera)) = players.get_mut(drop.player_entity) else {
-            continue;
-        };
+    let mut spread = || (rng.next_f32() as f64 - 0.5) * 1.2;
 
-        let dropped = cursor.0.take(drop.message.0);
-        if dropped.is_empty() {
-            continue;
+    for (mut cursor, transform, camera) in players.iter_mut() {
+        let position = transform.translation() + camera.offset + camera.forward() * 0.4;
+        for stack in cursor.dropped.drain(..) {
+            commands.spawn((
+                DroppedItem::new(stack).with_delay(1.0),
+                Transform::from_translation(position),
+                Physics {
+                    velocity: camera.forward() * 6.0
+                        + DVec3::new(spread(), spread().abs(), spread()),
+                    ..default()
+                },
+            ));
         }
-
-        let position = transform.translation() + camera.offset + camera.forward();
-        commands.spawn((
-            DroppedItem::new(dropped),
-            Transform::from_translation(position),
-            Physics {
-                velocity: camera.forward() * 3.0,
-                ..default()
-            },
-        ));
     }
 }
 

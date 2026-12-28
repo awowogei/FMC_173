@@ -1,38 +1,21 @@
-use fmc_client_api::{self as fmc, prelude::*, ui};
-use serde::{Deserialize, Serialize};
+use std::marker::PhantomData;
+
+use fmc_client_api::{MouseButton, prelude::*, ui};
 
 use crate::{
     State,
     crafting::Craftable,
-    interface::{Composable, Interface},
-    item_boxes::Allowed,
+    interface::Composable,
+    item_boxes::{Allowed, ItemInterface},
     items::{ItemId, ItemStack, draw_item},
 };
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct DropCursor(pub u32);
-
-impl PluginPacket for DropCursor {
-    const PLUGIN: &'static str = "interfaces";
-    const TAG: Option<&'static str> = Some("cursor");
-}
-
 #[derive(Default)]
-pub struct Cursor {
+pub struct CursorState {
     pub stack: ItemStack,
 }
 
-impl Cursor {
-    pub fn interface() -> Interface {
-        let mut interface = Interface::new("cursor");
-        let node = interface.get("stack");
-        interface.insert(CursorItem {
-            node,
-            displayed: None,
-        });
-        interface
-    }
-
+impl CursorState {
     pub fn take(&mut self, stack: &mut ItemStack, count: u32) -> bool {
         let before = self.stack.size();
         stack.put(&mut self.stack, count);
@@ -58,13 +41,6 @@ impl Cursor {
         }
     }
 
-    pub fn drop(&mut self, count: u32) {
-        let dropped = self.stack.take(count);
-        if !dropped.is_empty() {
-            fmc::send_server_data(DropCursor(dropped.size()).to_message());
-        }
-    }
-
     pub fn craft(&mut self, craftable: &mut Craftable) -> Option<u32> {
         if craftable.stack.is_empty() || !self.stack.can_hold(&craftable.stack) {
             return None;
@@ -76,12 +52,21 @@ impl Cursor {
     }
 }
 
-struct CursorItem {
+pub struct Cursor<T> {
     node: u64,
     displayed: Option<(ItemId, u32)>,
+    item_interface: PhantomData<T>,
 }
 
-impl CursorItem {
+impl<T: ItemInterface> Cursor<T> {
+    pub fn new() -> Self {
+        Self {
+            node: ui::get("cursor/stack").expect("Interface node 'cursor/stack' doesn't exist"),
+            displayed: None,
+            item_interface: PhantomData,
+        }
+    }
+
     fn remaining(state: &State) -> Option<(ItemId, u32)> {
         let stack = &state.cursor.stack;
         let item = stack.item()?;
@@ -93,7 +78,7 @@ impl CursorItem {
     }
 }
 
-impl Composable for CursorItem {
+impl<T: ItemInterface> Composable for Cursor<T> {
     fn changed(&self, state: &State) -> bool {
         self.displayed != Self::remaining(state)
     }
@@ -101,6 +86,11 @@ impl Composable for CursorItem {
     fn render(&mut self, state: &State) {
         self.displayed = Self::remaining(state);
         draw_item(self.node, self.displayed);
+    }
+
+    fn on_close(&mut self, state: &mut State) {
+        T::return_cursor(state);
+        self.render(state);
     }
 
     fn update(&mut self, state: &mut State) {
@@ -115,6 +105,16 @@ impl Composable for CursorItem {
                     rotation: 0.0,
                 },
             );
+        }
+    }
+
+    fn handle_ui_event(&mut self, state: &mut State, event: ui::Event) {
+        if let ui::Event::Pressed(pointer) = event {
+            match pointer.button {
+                MouseButton::Left => T::drop_cursor(state, u32::MAX),
+                MouseButton::Right => T::drop_cursor(state, 1),
+                MouseButton::Middle => (),
+            }
         }
     }
 }

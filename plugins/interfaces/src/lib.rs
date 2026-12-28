@@ -17,14 +17,14 @@ mod change_detection;
 
 use std::{collections::HashMap, sync::OnceLock};
 
-use fmc_client_api::{self as fmc, Key, Keyboard, Mouse, MouseButton, input, prelude::*, ui};
+use fmc_client_api::{self as fmc, Key, Keyboard, Mouse, input, prelude::*, ui};
 use serde::Deserialize;
 
 use crate::{
     chat::{Chat, ChatFeed, ChatState, ChatUpdate},
     chest::{Chest, ChestState, ChestUpdate},
     crafting_table::{CraftingTable, CraftingTableState, CraftingTableUpdate},
-    cursor::Cursor,
+    cursor::CursorState,
     death::Death,
     furnace::{Furnace, FurnaceState, FurnaceUpdate},
     hand::Hand,
@@ -32,7 +32,7 @@ use crate::{
     hotbar::Hotbar,
     interface::{Interface, InterfaceVisibility},
     inventory::{Inventory, InventoryState, InventoryUpdate},
-    item_boxes::ItemBoxSplit,
+    item_boxes::{ItemBoxSplit, ItemInterface},
     items::{ItemConfig, ItemId},
     change_detection::Changed,
 };
@@ -92,7 +92,7 @@ impl Config {
     }
 }
 
-static INTERFACES: [(&str, fn() -> Interface); 10] = [
+static INTERFACES: [(&str, fn() -> Interface); 9] = [
     ("chat", Chat::interface),
     ("chat_feed", ChatFeed::interface),
     ("inventory", Inventory::survival_interface),
@@ -102,12 +102,11 @@ static INTERFACES: [(&str, fn() -> Interface); 10] = [
     ("crafting_table", CraftingTable::interface),
     ("hotbar", Hotbar::interface),
     ("death", Death::interface),
-    ("cursor", Cursor::interface),
 ];
 
 #[derive(Default)]
 struct State {
-    cursor: Cursor,
+    cursor: CursorState,
     item_box_split: Changed<ItemBoxSplit>,
     interfaces: InterfaceState,
     time: f64,
@@ -176,7 +175,6 @@ impl InterfacesPlugin {
         if self.main.as_deref() == Some(name) {
             self.main = None;
             self.state.item_box_split.clear();
-            self.state.cursor.drop(u32::MAX);
             self.hide("cursor");
 
             for default in DEFAULTS {
@@ -284,7 +282,14 @@ impl fmc::Plugin for InterfacesPlugin {
         } else if let Some(visibility) = InterfaceVisibility::from_message(&data) {
             match visibility {
                 InterfaceVisibility::Open(name) => self.open(&name),
-                InterfaceVisibility::Close(name) => self.close(&name),
+                InterfaceVisibility::Close(name) => {
+                    // The server ignores updates to an interface it has closed, so return the
+                    // cursor through the inventory.
+                    if self.main.as_deref() == Some(name.as_str()) {
+                        Inventory::return_cursor(&mut self.state);
+                    }
+                    self.close(&name);
+                }
             }
         } else if let Some(update) = InventoryUpdate::from_message(&data) {
             self.state.interfaces.inventory.handle_update(update);
@@ -308,20 +313,7 @@ impl fmc::Plugin for InterfacesPlugin {
             return;
         }
 
-        if let ui::Event::Pressed(pointer) = &event
-            && pointer.target.is_none()
-            && self.main.is_some()
-        {
-            let count = match pointer.button {
-                MouseButton::Left => u32::MAX,
-                MouseButton::Right => 1,
-                MouseButton::Middle => return,
-            };
-            self.state.cursor.drop(count);
-            return;
-        }
-
-        if let Some(name) = event.interface_name()
+        if let Some(name) = event.interface_name().or(self.main.as_deref())
             && let Some(interface) = self.interfaces.get_mut(name)
         {
             interface.handle_ui_event(&mut self.state, event);

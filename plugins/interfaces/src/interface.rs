@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{any::TypeId, collections::HashMap};
 
 use fmc_client_api::{input, prelude::*, ui};
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,11 @@ use crate::State;
 pub trait Composable: Send + Sync {
     fn changed(&self, state: &State) -> bool;
     fn render(&mut self, state: &State);
+    fn on_insert(_interface: &mut Interface)
+    where
+        Self: Sized,
+    {
+    }
     fn on_open(&mut self, _state: &mut State) {}
     fn on_close(&mut self, _state: &mut State) {}
     fn update(&mut self, _state: &mut State) {}
@@ -18,6 +23,7 @@ pub struct Interface {
     name: &'static str,
     composables: Vec<Box<dyn Composable>>,
     node_to_composable: HashMap<u64, usize>,
+    default_ui_handler: Option<(TypeId, usize)>,
     is_open: bool,
     pub captures_keyboard: bool,
 }
@@ -28,6 +34,7 @@ impl Interface {
             name,
             composables: Vec::new(),
             node_to_composable: HashMap::new(),
+            default_ui_handler: None,
             is_open: false,
             captures_keyboard: false,
         }
@@ -52,8 +59,24 @@ impl Interface {
         node
     }
 
-    pub fn insert(&mut self, composable: impl Composable + 'static) {
+    pub fn insert<C: Composable + 'static>(&mut self, composable: C) {
         self.composables.push(Box::new(composable));
+        C::on_insert(self);
+    }
+
+    pub fn set_default_ui_handler<C: Composable + 'static>(&mut self, composable: C) {
+        let type_id = TypeId::of::<C>();
+        if let Some((current, _)) = self.default_ui_handler {
+            assert!(
+                current == type_id,
+                "Interface '{}' already has a different default handler",
+                self.name
+            );
+            return;
+        }
+
+        self.default_ui_handler = Some((type_id, self.composables.len()));
+        self.insert(composable);
     }
 
     pub fn open(&mut self, state: &mut State) {
@@ -104,8 +127,14 @@ impl Interface {
     }
 
     pub fn handle_ui_event(&mut self, state: &mut State, event: ui::Event) {
-        if let Some(index) = event.node().and_then(|node| self.node_to_composable.get(&node)) {
+        if let Some(node) = event.node()
+            && let Some(index) = self.node_to_composable.get(&node)
+        {
             self.composables[*index].handle_ui_event(state, event);
+        } else if let Some((_, index)) = self.default_ui_handler {
+            // Handles any interaction that isn't with a node or with any node that doesn't have a
+            // registered composable.
+            self.composables[index].handle_ui_event(state, event);
         }
     }
 }

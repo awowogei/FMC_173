@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     InterfaceState, State,
+    cursor::Cursor,
     interface::{Composable, Interface},
     items::{Item, ItemId, ItemStack, draw_item},
 };
@@ -16,6 +17,7 @@ pub const NO_COLOR: ui::Color = ui::Color::Srgba((0.0, 0.0, 0.0, 0.0));
 pub enum InterfaceItemInteraction<T> {
     Take { item_box: T, count: u32 },
     Place { item_box: T, count: u32 },
+    Drop { count: u32 },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +68,20 @@ pub trait ItemInterface: Copy + Send + Sync + 'static {
                 count,
             });
         }
+    }
+
+    fn drop_cursor(state: &mut State, count: u32) {
+        let dropped = state.cursor.stack.take(count);
+        if !dropped.is_empty() {
+            Self::send(InterfaceItemInteraction::Drop {
+                count: dropped.size(),
+            });
+        }
+    }
+
+    fn return_cursor(state: &mut State) {
+        quick_place::<Self>(state, None);
+        Self::drop_cursor(state, u32::MAX);
     }
 }
 
@@ -318,6 +334,10 @@ impl<T: ItemInterface> ItemBoxes<T> {
 }
 
 impl<T: ItemInterface> Composable for ItemBoxes<T> {
+    fn on_insert(interface: &mut Interface) {
+        interface.set_default_ui_handler(Cursor::<T>::new());
+    }
+
     fn changed(&self, state: &State) -> bool {
         T::changed(&state.interfaces) || state.item_box_split.changed()
     }
