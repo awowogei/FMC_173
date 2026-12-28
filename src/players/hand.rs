@@ -5,8 +5,8 @@ use fmc::{
     blocks::{BlockFace, BlockId, BlockPosition, BlockRotation, BlockState},
     ecs::{lifecycle::HookContext, world::DeferredWorld},
     items::{ItemId, ItemStack},
-    math::DVec3,
-    models::{AnimationPlayer, Model, ModelConfig, Models},
+    math::{DQuat, DVec3},
+    models::{AnimationPlayer, BoneAttachment, Model, ModelConfig, Models},
     networking::NetworkMessage,
     particles::{ParticleEffect, ParticleSpawner},
     physics::{Collider, GRAVITY, shapes::Aabb},
@@ -14,7 +14,7 @@ use fmc::{
     prelude::*,
     protocol::messages,
     random::Rng,
-    visibility::{EntityMap, Visibility},
+    visibility::{EntityMap, Observers, Visibility},
     world::{BlockUpdate, WorldMap, chunk::ChunkPosition},
 };
 
@@ -33,6 +33,7 @@ impl Plugin for HandPlugin {
                 handle_left_clicks.in_set(HandSystems),
                 handle_right_clicks.before(ItemSystems).in_set(HandSystems),
                 block_mining.after(handle_left_clicks),
+                update_held_model,
             ),
         );
     }
@@ -134,7 +135,7 @@ fn handle_left_clicks(
                 }
                 hand.left_pressed = false;
 
-                animation_player.stop(hit_animation);
+                animation_player.finish(hit_animation);
             }
         }
     }
@@ -148,6 +149,7 @@ pub struct Hand {
     item_in_use: Option<(ItemId, Entity)>,
     mining_target: Option<BlockPosition>,
     particle_timer: Timer,
+    held_model: Option<(ItemId, Entity)>,
 }
 
 impl Default for Hand {
@@ -158,7 +160,86 @@ impl Default for Hand {
             item_in_use: None,
             mining_target: None,
             particle_timer: Timer::from_seconds(0.2, TimerMode::Repeating),
+            held_model: None,
         }
+    }
+}
+
+fn update_held_model(
+    mut commands: Commands,
+    models: Res<Models>,
+    items: Res<Items>,
+    mut players: Query<
+        (Entity, &Inventory, &mut Hand, &mut AnimationPlayer),
+        Changed<Inventory>,
+    >,
+) {
+    const HAND_POSITION: DVec3 = DVec3::new(0.0625, -0.5, -0.125);
+    const BLOCK_SCALE: f64 = 0.334;
+    const BLOCK_INSET: f64 = 0.10;
+    const ARM_TILT: f64 = 15.0;
+
+    let player_model = models.get_config_by_name("player").unwrap();
+    let equip_item = player_model.animations["equip_item"];
+
+    for (player_entity, inventory, mut hand, mut animation_player) in players.iter_mut() {
+        let held_item = inventory.held_item_stack().item().map(|item| item.id);
+
+        if held_item == hand.held_model.map(|(item_id, _)| item_id) {
+            continue;
+        }
+
+        if held_item.is_none() {
+            animation_player.stop(equip_item);
+        } else if hand.held_model.is_none() {
+            animation_player.play(equip_item);
+        }
+
+        if let Some((_, model_entity)) = hand.held_model.take() {
+            commands.entity(model_entity).despawn();
+        }
+
+        let Some(item_id) = held_item else {
+            continue;
+        };
+
+        let model_id = items.get_config(&item_id).model_id;
+        let model_config = models.get_config(&model_id);
+        let bone_id = player_model.bones["Right Arm"];
+
+        let mut held_animation_player = AnimationPlayer::default();
+        let transform = if let Some(held) = model_config.animations.get("held") {
+            held_animation_player.play(*held);
+            Transform::default()
+        } else {
+            let rotation = DQuat::from_rotation_x(-ARM_TILT.to_radians())
+                * DQuat::from_rotation_y(std::f64::consts::FRAC_PI_4);
+            let length = BLOCK_SCALE * std::f64::consts::SQRT_2;
+            let center = HAND_POSITION - DVec3::Z * length * (0.5 - BLOCK_INSET);
+            let block_center = model_config.collider.as_aabb().center;
+
+            Transform {
+                translation: center - rotation * (block_center * BLOCK_SCALE),
+                rotation,
+                scale: DVec3::splat(BLOCK_SCALE),
+            }
+        };
+
+        let mut observers = Observers::default();
+        observers.exclude(player_entity);
+
+        let model_entity = commands
+            .spawn((
+                Model::Asset(model_id),
+                BoneAttachment { bone_id },
+                transform,
+                held_animation_player,
+                observers,
+                ChildOf(player_entity),
+            ))
+            .id();
+
+        hand.held_model = Some((item_id, model_entity));
     }
 }
 

@@ -131,7 +131,7 @@ fn fall(
         if should_flap {
             animation_player.play(flap_animation).repeat();
         } else {
-            animation_player.stop(flap_animation);
+            animation_player.finish(flap_animation);
         }
     }
 }
