@@ -31,17 +31,21 @@ fn spread(
     let dirt = blocks.get_id("dirt");
 
     for tick in ticks.read() {
-        if let Some(above) = world_map.get_block(tick.position + IVec3::Y)
-            && blocks.get_config(&above).is_solid()
-        {
-            block_update_writer.write(BlockUpdate::Replace {
-                position: tick.position,
-                block_id: dirt,
-                block_state: None,
-                block_data: None,
-            });
-            continue;
-        }
+        // TODO: Can't do this yet because tree placement isn't deterministic. If the grass turns to
+        // dirt it gets saved in the database. "Just spawn it with dirt below" -> gets turned into
+        // grass when the tree moves.
+        //
+        // if let Some(above) = world_map.get_block(tick.position + IVec3::Y)
+        //     && blocks.get_config(&above).is_solid()
+        // {
+        //     block_update_writer.write(BlockUpdate::Replace {
+        //         position: tick.position,
+        //         block_id: dirt,
+        //         block_state: None,
+        //         block_data: None,
+        //     });
+        //     continue;
+        // }
 
         for _ in 0..4 {
             let offset = IVec3::new(
