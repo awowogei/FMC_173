@@ -61,9 +61,9 @@ impl TunnelGenerator {
     }
 
     pub fn generate(&self, chunk_position: ChunkPosition) -> Tunnels {
-        let chunk_x = (chunk_position.x / (CAVES_WIDTH_FACTOR as i32)) as f32;
-        let chunk_y = (chunk_position.y / (CAVES_HEIGHT_FACTOR as i32)) as f32;
-        let chunk_z = (chunk_position.z / (CAVES_WIDTH_FACTOR as i32)) as f32;
+        let chunk_x = chunk_position.x / CAVES_WIDTH_FACTOR as i32;
+        let chunk_y = chunk_position.y / CAVES_HEIGHT_FACTOR as i32;
+        let chunk_z = chunk_position.z / CAVES_WIDTH_FACTOR as i32;
 
         let mut distance_squared = self.distance_squared(&self.first, chunk_position);
         let second = self.distance_squared(&self.second, chunk_position);
@@ -71,7 +71,7 @@ impl TunnelGenerator {
             *first = first.min(second);
         }
 
-        let (radius, _, _) = self.radius.generate_3d(
+        let radius = self.radius.generate_3d(
             chunk_x,
             chunk_y,
             chunk_z,
@@ -79,7 +79,7 @@ impl TunnelGenerator {
             CAVES_HEIGHT,
             CAVES_WIDTH,
         );
-        let radius = interpolate_caves(&radius);
+        let radius = interpolate_caves(&radius.values);
 
         Tunnels {
             distance_squared,
@@ -91,9 +91,9 @@ impl TunnelGenerator {
     // Returns the squared distance from each block in the chunk to the closest overlap between the
     // two noise shells.
     fn distance_squared(&self, paths: &[Noise; 2], chunk_position: ChunkPosition) -> Vec<f32> {
-        let chunk_x = (chunk_position.x / (CAVES_WIDTH_FACTOR as i32)) as f32;
-        let chunk_y = (chunk_position.y / (CAVES_HEIGHT_FACTOR as i32)) as f32;
-        let chunk_z = (chunk_position.z / (CAVES_WIDTH_FACTOR as i32)) as f32;
+        let chunk_x = chunk_position.x / CAVES_WIDTH_FACTOR as i32;
+        let chunk_y = chunk_position.y / CAVES_HEIGHT_FACTOR as i32;
+        let chunk_z = chunk_position.z / CAVES_WIDTH_FACTOR as i32;
 
         // The derivatives need the neighbours of every point, so sample one extra on each side.
         const WIDTH: usize = CAVES_WIDTH + 2;
@@ -102,15 +102,9 @@ impl TunnelGenerator {
         const Z_STEP: usize = HEIGHT;
 
         let sample = |noise: &Noise| {
-            let (samples, _, _) = noise.generate_3d(
-                chunk_x - 1.0,
-                chunk_y - 1.0,
-                chunk_z - 1.0,
-                WIDTH,
-                HEIGHT,
-                WIDTH,
-            );
-            samples
+            noise
+                .generate_3d(chunk_x - 1, chunk_y - 1, chunk_z - 1, WIDTH, HEIGHT, WIDTH)
+                .values
         };
         let a = sample(&paths[0]);
         let b = sample(&paths[1]);

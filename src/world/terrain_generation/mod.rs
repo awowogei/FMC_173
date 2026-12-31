@@ -162,10 +162,10 @@ impl Earth {
     }
 
     fn generate_terrain(&self, chunk_position: ChunkPosition, chunk: &mut Chunk) {
-        let chunk_x = (chunk_position.x / (TERRAIN_WIDTH_FACTOR as i32)) as f32;
-        let chunk_y = (chunk_position.y / (TERRAIN_HEIGHT_FACTOR as i32)) as f32;
-        let chunk_z = (chunk_position.z / (TERRAIN_WIDTH_FACTOR as i32)) as f32;
-        let (mut terrain, _, _) = self.terrain_shape.generate_3d(
+        let chunk_x = chunk_position.x / TERRAIN_WIDTH_FACTOR as i32;
+        let chunk_y = chunk_position.y / TERRAIN_HEIGHT_FACTOR as i32;
+        let chunk_z = chunk_position.z / TERRAIN_WIDTH_FACTOR as i32;
+        let mut terrain = self.terrain_shape.generate_3d(
             chunk_x,
             chunk_y,
             chunk_z,
@@ -174,20 +174,19 @@ impl Earth {
             TERRAIN_WIDTH,
         );
 
-        let (continent_height, _, _) =
+        let continent_height =
             self.continents
                 .generate_2d(chunk_x, chunk_z, TERRAIN_WIDTH, TERRAIN_WIDTH);
 
-        let (terrain_height, _, _) =
+        let terrain_height =
             self.terrain_height
                 .generate_2d(chunk_x, chunk_z, TERRAIN_WIDTH, TERRAIN_WIDTH);
 
         for x in 0..TERRAIN_WIDTH {
             for z in 0..TERRAIN_WIDTH {
-                let index = x * TERRAIN_WIDTH + z;
-                let continent_height = continent_height[index];
+                let continent_height = continent_height[[x, z]];
                 let inland = ((continent_height - 3.0) / 2.0).clamp(0.0, 1.0);
-                let terrain_height = (terrain_height[index] * inland + 0.5).clamp(0.5, 1.3);
+                let terrain_height = (terrain_height[[x, z]] * inland + 0.5).clamp(0.5, 1.3);
                 for y in 0..TERRAIN_HEIGHT {
                     // Amount the density should be decreased by per block above the base height.
                     const DECREMENT: f32 = 0.0113;
@@ -200,25 +199,21 @@ impl Earth {
                         // Below surface, extra compression
                         compression *= 4.0;
                     }
-                    let index = x * (TERRAIN_WIDTH * TERRAIN_HEIGHT) + z * TERRAIN_HEIGHT + y;
 
                     // Decrease density if above base height, increase if below
-                    terrain[index] -= compression;
+                    terrain[[x, y, z]] -= compression;
                 }
             }
         }
 
-        let terrain_shape = interpolate(&terrain);
-        let continent_height = interpolate_continent_height(&continent_height);
+        let terrain_shape = interpolate(&terrain.values);
+        let continent_height = interpolate_continent_height(&continent_height.values);
 
         let caves = self.caves.generate(chunk_position);
 
-        let (gravel_noise, _, _) = self.gravel.generate_2d(
-            chunk_position.x as f32,
-            chunk_position.z as f32,
-            Chunk::SIZE,
-            Chunk::SIZE,
-        );
+        let gravel_noise =
+            self.gravel
+                .generate_2d(chunk_position.x, chunk_position.z, Chunk::SIZE, Chunk::SIZE);
 
         chunk.blocks = vec![0; Chunk::SIZE.pow(3)];
 
@@ -264,7 +259,7 @@ impl Earth {
                         let block = if layer > 3 || surface - y > 8 {
                             biome.bottom_layer_block
                         } else if is_beach {
-                            if gravel_noise[x * Chunk::SIZE + z] < -0.3 {
+                            if gravel_noise[[x, z]] < -0.3 {
                                 biome.gravel
                             } else {
                                 biome.sand

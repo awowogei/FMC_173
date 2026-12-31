@@ -31,10 +31,6 @@ strip = "debuginfo" # reduce binary size
 
 [profile.dev.package."*"]
 opt-level = 3
-# TODO: The procedural noise is 10-20x slower with debug assertions on. The
-# standard library has some debug asserts in the vec module. Probably from the
-# set_len method. Try to remove the method.
-debug-assertions = false
 
 # [profile.release]
 # strip = true
