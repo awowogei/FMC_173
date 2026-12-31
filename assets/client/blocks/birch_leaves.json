@@ -16,7 +16,7 @@
         "front": "birch_leaves.png",
         "back": "birch_leaves.png"
     },
-    "light_attenuation": 1,
+    "light_attenuation": 5,
     "sound": {
         "place": [
             "grass_1.ogg",
