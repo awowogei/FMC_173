@@ -10,15 +10,7 @@ use serde::{Deserialize, Serialize};
 // sqrt(2 * gravity * wanted height(1.4)) + some for drag resistance
 const JUMP_VELOCITY: f32 = 9.5;
 const GRAVITY: Vec3 = Vec3::new(0.0, -32.0, 0.0);
-// TODO: I think this should be a thing only if you hold space. If you are skilled you can press
-// space again as soon as you land if you have released it in the meantime.
-// TODO: It feels nice when you jump up a block, but when jumping down it does nothing, feels like
-// bouncing. Maybe replace with a jump timer when you land so it's constant? I feel like it would
-// be better if you could jump faster when jumping downwards, but not as much as now.
-//
-// This is needed so that whenever you land early you can't just instantly jump again.
-// v_t = v_0 * at => (v_t - v_0) / a = t
-const JUMP_TIME: f32 = JUMP_VELOCITY * 1.7 / -GRAVITY.y;
+const JUMP_DELAY: f32 = 0.05;
 const FLIGHT_DRAG: Vec3 = Vec3::new(4.0, 10.0, 4.0);
 const WALK_SPEED: f32 = 5.0;
 const SWIM_SPEED: f32 = 2.25;
@@ -64,7 +56,7 @@ struct PlayerState {
     grounded: Vec3,
     is_flying: bool,
     last_spacebar: f32,
-    last_jump: f32,
+    jump_cooldown: f32,
     friction: Vec3,
     drag: f32,
     buoyancy: f32,
@@ -181,7 +173,9 @@ impl fmc::Plugin for MovementPlugin {
             return;
         }
         self.delta_time = fmc::delta_time();
-        self.state.last_jump += self.delta_time;
+        if self.state.is_grounded() {
+            self.state.jump_cooldown -= self.delta_time;
+        }
         self.state.last_spacebar += self.delta_time;
         let keyboard = fmc::input::get_keyboard();
         self.toggle_flight(&keyboard);
@@ -429,6 +423,10 @@ impl MovementPlugin {
         let mut direction = Vec3::ZERO;
         let mut vertical = 0.0;
 
+        if !keyboard.pressed(fmc::Key::Space) {
+            self.state.jump_cooldown = 0.0;
+        }
+
         for key in keyboard.pressed.iter() {
             match key {
                 fmc::Key::W => direction += forward,
@@ -440,9 +438,9 @@ impl MovementPlugin {
                         vertical += 1.0;
                     } else if !self.state.climbing.active
                         && self.state.is_grounded()
-                        && self.state.last_jump > JUMP_TIME
+                        && self.state.jump_cooldown <= 0.0
                     {
-                        self.state.last_jump = 0.0;
+                        self.state.jump_cooldown = JUMP_DELAY;
                         self.state.velocity.y = JUMP_VELOCITY;
                     }
                 }
