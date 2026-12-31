@@ -215,6 +215,7 @@ fn entity_burn(
             mob_damage_events.write(MobDamageEvent {
                 mob_entity: entity,
                 damage: 1,
+                knock_back: None,
             });
         }
 
@@ -271,6 +272,7 @@ fn entity_burn(
                 mob_damage_events.write(MobDamageEvent {
                     mob_entity: entity,
                     damage: 1,
+                    knock_back: None,
                 });
             }
 

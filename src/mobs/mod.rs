@@ -659,8 +659,12 @@ impl MobHealth {
         self.hearts == 0
     }
 
-    pub fn is_invincible(&self) -> bool {
+    fn is_invincible(&self) -> bool {
         self.invincibility.is_some()
+    }
+
+    pub fn damageable(&self) -> bool {
+        !self.is_dead() && !self.is_invincible()
     }
 
     fn tick_invincibility(&mut self, delta: Duration) -> bool {
@@ -685,14 +689,10 @@ impl MobHealth {
 fn handle_hand_hits(
     items: Res<Items>,
     player_inventory_query: Query<(&Inventory, &Camera), With<Player>>,
-    mut mob_hits: Query<(Entity, &Mob, &HandHits, &mut Physics, &MobHealth), Changed<HandHits>>,
+    mob_hits: Query<(Entity, &HandHits), (With<Mob>, Changed<HandHits>)>,
     mut damage_events: MessageWriter<MobDamageEvent>,
 ) {
-    for (mob_entity, mob, hits, mut physics, health) in mob_hits.iter_mut() {
-        if health.is_invincible() {
-            continue;
-        }
-
+    for (mob_entity, hits) in mob_hits.iter() {
         for player in hits.iter() {
             let (inventory, camera) = player_inventory_query.get(player).unwrap();
             let damage = if let Some(item) = inventory.held_item_stack().item() {
@@ -702,9 +702,13 @@ fn handle_hand_hits(
             };
 
             let horizontal = camera.forward().xz().normalize() * 5.0;
-            physics.velocity = DVec3::new(horizontal.x, 7.0, horizontal.y);
+            let knock_back = DVec3::new(horizontal.x, 7.0, horizontal.y);
 
-            damage_events.write(MobDamageEvent { mob_entity, damage });
+            damage_events.write(MobDamageEvent {
+                mob_entity,
+                damage,
+                knock_back: Some(knock_back),
+            });
         }
     }
 }
@@ -713,6 +717,7 @@ fn handle_hand_hits(
 pub struct MobDamageEvent {
     pub mob_entity: Entity,
     pub damage: u32,
+    pub knock_back: Option<DVec3>,
 }
 
 const INVINCIBILITY_TIME: f64 = 0.5;
@@ -722,11 +727,17 @@ fn damage_mobs(
     audio: AudioPlayer,
     time: Res<Time>,
     mobs: Res<Mobs>,
-    mut mob_query: Query<(&mut Mob, &mut MobHealth, &mut Transform, &mut ModelColor)>,
+    mut mob_query: Query<(
+        &mut Mob,
+        &mut MobHealth,
+        &mut Transform,
+        &mut ModelColor,
+        &mut Physics,
+    )>,
     mut damage_events: MessageReader<MobDamageEvent>,
     mut rng: Local<Rng>,
 ) {
-    for (mut mob, mut health, mut mob_transform, mut color) in mob_query.iter_mut() {
+    for (mut mob, mut health, mut mob_transform, mut color, _) in mob_query.iter_mut() {
         if !health.is_invincible() {
             continue;
         };
@@ -759,14 +770,18 @@ fn damage_mobs(
     }
 
     for damage_event in damage_events.read() {
-        let Ok((mob, mut health, transform, mut color)) =
+        let Ok((mob, mut health, transform, mut color, mut physics)) =
             mob_query.get_mut(damage_event.mob_entity)
         else {
             continue;
         };
 
-        if health.is_dead() || health.is_invincible() {
+        if !health.damageable() {
             continue;
+        }
+
+        if let Some(knock_back) = damage_event.knock_back {
+            physics.velocity = knock_back;
         }
 
         health.damage(damage_event.damage);

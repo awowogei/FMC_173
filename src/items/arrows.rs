@@ -3,7 +3,7 @@ use fmc::{
     blocks::BlockPosition,
     math::{DQuat, DVec3},
     models::Model,
-    physics::{Collider, Physics},
+    physics::Collider,
     players::Player,
     prelude::*,
     random::Rng,
@@ -13,7 +13,7 @@ use fmc::{
 use std::collections::{HashMap, HashSet};
 
 use crate::{
-    mobs::{Mob, MobDamageEvent, MobHealth},
+    mobs::{Mob, MobDamageEvent},
     players::{HealEvent, Inventory, PlayerDamageEvent},
     world::blocks::Blocks,
 };
@@ -89,7 +89,6 @@ fn arrows(
     >,
     mut block_updates: MessageReader<ChangedBlockEvent>,
     mut stuck_arrows: Local<StuckArrows>,
-    mut mob_physics: Query<(&mut Physics, &MobHealth)>,
     mut player_damage_events: MessageWriter<PlayerDamageEvent>,
     mut mob_damage_events: MessageWriter<MobDamageEvent>,
     mut rng: Local<Rng>,
@@ -168,13 +167,8 @@ fn arrows(
                     mob_damage_events.write(MobDamageEvent {
                         mob_entity: model_entity,
                         damage: Arrow::DAMAGE,
+                        knock_back: Some(knock_back),
                     });
-
-                    if let Ok((mut physics, health)) = mob_physics.get_mut(model_entity)
-                        && !health.is_invincible()
-                    {
-                        physics.velocity = knock_back;
-                    }
                 }
 
                 continue 'arrows;

@@ -97,8 +97,13 @@ impl Health {
     pub fn is_dead(&self) -> bool {
         self.hearts == 0
     }
-    pub fn is_invincible(&self) -> bool {
+
+    fn is_invincible(&self) -> bool {
         self.invincibility.is_some()
+    }
+
+    pub fn damageable(&self) -> bool {
+        !self.is_dead() && !self.is_invincible()
     }
 }
 
@@ -197,7 +202,7 @@ fn change_health(
         let (_, game_mode, transform, inventory, mut health) =
             health_query.get_mut(damage_event.player_entity).unwrap();
 
-        if health.is_dead() || health.is_invincible() || *game_mode != GameMode::Survival {
+        if !health.damageable() || *game_mode != GameMode::Survival {
             continue;
         }
 

@@ -3,13 +3,18 @@ use fmc::{
     blocks::BlockPosition,
     math::DVec3,
     particles::{ParticleEffect, ParticleSpawner},
+    physics::{Collider, shapes::Aabb},
+    players::Player,
     prelude::*,
     random::Rng,
-    world::{BlockUpdate, WorldMap},
+    visibility::EntityMap,
+    world::{BlockUpdate, WorldMap, chunk::ChunkPosition},
 };
 
 use crate::{
     items::DroppedItem,
+    mobs::{Mob, MobDamageEvent, MobHealth},
+    players::{Health, PlayerDamageEvent},
     world::blocks::{Blocks, tnt::TntIgnition},
 };
 
@@ -37,6 +42,28 @@ const STRENGTH_VARIATION: f32 = 0.3;
 const EDGE_JITTER: f32 = 0.5;
 // Scale for the blast resistance. The total power loss is: distance + resistance * scale
 const RESISTANCE_SCALE: f32 = 0.15;
+
+struct BlastTarget {
+    entity: Entity,
+    is_player: bool,
+    aabb: Aabb,
+    strength: f32,
+}
+
+impl BlastTarget {
+    fn covered_fraction(&self, block: BlockPosition) -> f32 {
+        let block_min = block.as_dvec3();
+        let min = self.aabb.min().max(block_min);
+        let max = self.aabb.max().min(block_min + 1.0);
+        let overlap = (max - min).max(DVec3::ZERO).element_product();
+        let volume = (self.aabb.half_extents * 2.0).element_product();
+        if volume > 0.0 {
+            (overlap / volume) as f32
+        } else {
+            0.0
+        }
+    }
+}
 
 fn reach(power: f32) -> i32 {
     (power * (1.0 + STRENGTH_VARIATION)).ceil() as i32 + 1
@@ -85,9 +112,16 @@ fn explode(
     particles: ParticleSpawner,
     blocks: Res<Blocks>,
     world_map: Res<WorldMap>,
+    entity_map: Res<EntityMap>,
+    target_query: Query<
+        (&Transform, &Collider, Option<&Health>, Option<&MobHealth>),
+        Or<(With<Player>, With<Mob>)>,
+    >,
     mut explosion_events: MessageReader<ExplosionEvent>,
     mut block_update_writer: MessageWriter<BlockUpdate>,
     mut ignite_writer: MessageWriter<TntIgnition>,
+    mut player_damage_events: MessageWriter<PlayerDamageEvent>,
+    mut mob_damage_events: MessageWriter<MobDamageEvent>,
     mut rng: Local<Rng>,
     mut offsets: Local<Vec<IVec3>>,
     mut path_resistance: Local<Vec<f32>>,
@@ -129,6 +163,35 @@ fn explode(
 
         let center = BlockPosition::from(explosion.position);
         let center_offset = (center.as_dvec3() + 0.5 - explosion.position).as_vec3();
+
+        let blast_min = center.as_dvec3() - radius as f64;
+        let blast_max = center.as_dvec3() + radius as f64 + 1.0;
+        let mut targets = Vec::new();
+        for chunk_position in ChunkPosition::from(explosion.position).neighbourhood() {
+            for entity in entity_map.iter_entities(&chunk_position) {
+                let Ok((transform, collider, health, mob_health)) = target_query.get(entity) else {
+                    continue;
+                };
+
+                if health.is_some_and(|health| !health.damageable())
+                    || mob_health.is_some_and(|health| !health.damageable())
+                {
+                    continue;
+                }
+
+                let aabb = collider.as_aabb().transform(transform);
+                if aabb.max().cmplt(blast_min).any() || aabb.min().cmpgt(blast_max).any() {
+                    continue;
+                }
+
+                targets.push(BlastTarget {
+                    entity,
+                    is_player: health.is_some(),
+                    aabb,
+                    strength: 0.0,
+                });
+            }
+        }
 
         for &offset in offsets.iter() {
             if offset.length_squared() > radius.pow(2) {
@@ -215,6 +278,36 @@ fn explode(
             let passes_through = strength - total * staircase_correction > 0.0;
             if passes_through {
                 path_resistance[index(offset)] = total;
+
+                let damage_strength =
+                    (power - to_block.length() - total * staircase_correction).max(0.0);
+                for target in targets.iter_mut() {
+                    target.strength += damage_strength * target.covered_fraction(position);
+                }
+            }
+        }
+
+        for target in targets {
+            let damage = (target.strength * 10.0).round() as u32;
+            if damage == 0 {
+                continue;
+            }
+
+            let direction = (target.aabb.center - explosion.position).normalize_or_zero();
+            let knock_back = direction * (target.strength.sqrt() * 10.0) as f64;
+
+            if target.is_player {
+                player_damage_events.write(PlayerDamageEvent {
+                    player_entity: target.entity,
+                    damage,
+                    knock_back: Some(knock_back),
+                });
+            } else {
+                mob_damage_events.write(MobDamageEvent {
+                    mob_entity: target.entity,
+                    damage,
+                    knock_back: Some(knock_back),
+                });
             }
         }
 
