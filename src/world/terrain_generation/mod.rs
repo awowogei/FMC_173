@@ -113,7 +113,7 @@ impl Earth {
         let freq = 0.021;
         let freq = Frequency {
             x: freq,
-            y: freq * 1.5,
+            y: freq,
             z: freq,
         };
         let high = Noise::stepped_perlin(freq, rng.next_u32()).fbm(8, 0.5, 2.0);
