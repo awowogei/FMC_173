@@ -305,13 +305,13 @@ impl AmbiguousJsonBlueprint {
         &self,
         named_blueprints: &HashMap<String, JsonBlueprint>,
         blocks: &Blocks,
-    ) -> Option<String> {
+    ) -> Result<(), String> {
         match self {
             Self::Named(name) if !named_blueprints.contains_key(name) => {
-                Some(format!("Reference to nonexistent blueprint: {}", &name))
+                Err(format!("Reference to nonexistent blueprint: {}", &name))
             }
             Self::Inline(blueprint) => blueprint.validate(named_blueprints, blocks),
-            _ => None,
+            _ => Ok(()),
         }
     }
 }
@@ -355,16 +355,20 @@ impl JsonBlueprint {
         &self,
         named_blueprints: &HashMap<String, JsonBlueprint>,
         blocks: &Blocks,
-    ) -> Option<String> {
+    ) -> Result<(), String> {
         #[inline(never)]
-        fn validate_block(field_name: &str, block_name: &str, blocks: &Blocks) -> Option<String> {
+        fn validate_block(
+            field_name: &str,
+            block_name: &str,
+            blocks: &Blocks,
+        ) -> Result<(), String> {
             if !blocks.contains_block(block_name) {
-                Some(format!(
+                Err(format!(
                     "'{field_name}' references a block with the name '{block_name}', but no block by that name exists. \
                     Make sure a block by the same name is present at '{BLOCK_CONFIG_PATH}'",
                 ))
             } else {
-                None
+                Ok(())
             }
         }
 
@@ -389,24 +393,24 @@ impl JsonBlueprint {
                         probability,
                     } => {
                         if min > mid {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: min({}) must be less than mid({})",
                                 min, mid
                             ));
                         } else if mid > max {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: mid({}) must be less than max({})",
                                 mid, max
                             ));
                         } else if max < min {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: min({}) must be less than max({})",
                                 min, max
                             ));
                         }
 
                         if *probability < 0.0 || *probability > 1.0 {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: probability must be between 0 and 1"
                             ));
                         }
@@ -417,14 +421,14 @@ impl JsonBlueprint {
                         probability,
                     } => {
                         if max < min {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: min({}) must be less than max({})",
                                 min, max
                             ));
                         }
 
                         if *probability < 0.0 || *probability > 1.0 {
-                            return Some(format!(
+                            return Err(format!(
                                 "Invalid height distribution: probability must be between 0 and 1"
                             ));
                         }
@@ -476,7 +480,7 @@ impl JsonBlueprint {
             }
         }
 
-        return None;
+        return Ok(());
     }
 }
 
@@ -511,7 +515,7 @@ pub fn load_blueprints(blocks: &Blocks) -> HashMap<String, Blueprint> {
     }
 
     for (blueprint_name, json_blueprint) in named_json_blueprints.iter() {
-        let Some(err) = json_blueprint.validate(&named_json_blueprints, blocks) else {
+        let Err(err) = json_blueprint.validate(&named_json_blueprints, blocks) else {
             continue;
         };
 
