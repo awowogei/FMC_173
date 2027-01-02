@@ -2,8 +2,10 @@ use std::collections::HashMap;
 
 use fmc::blocks::{BLOCK_CONFIG_PATH, BlockId};
 
-use super::blueprints::{BLUEPRINT_PATH, Blueprint, load_blueprints};
-use crate::world::blocks::Blocks;
+use crate::world::{
+    blocks::Blocks,
+    terrain_generation::blueprints::{BLUEPRINT_PATH, Blueprint, load_blueprints},
+};
 
 pub struct Biome {
     pub top_layer_block: BlockId,

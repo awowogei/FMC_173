@@ -7,12 +7,16 @@ use fmc::{
     blocks::{BLOCK_CONFIG_PATH, BlockId, BlockPosition},
     random::{Bernoulli, Choose, Rng, UniformDistribution},
     world::{
-        Surface, TerrainFeature,
+        Surface,
         chunk::{Chunk, ChunkPosition},
     },
 };
 
+use std::sync::Arc;
+
 use crate::world::blocks::Blocks;
+
+use super::features::Feature;
 
 pub const BLUEPRINT_PATH: &str = "./assets/server/blueprints/";
 
@@ -33,12 +37,12 @@ pub enum Blueprint {
         distribution: HeightDistribution,
     },
     // A function that generates a feature
-    Generator(fn(position: BlockPosition, chunk: &mut Chunk)),
+    Generator(fn(position: BlockPosition, rng: &mut Rng) -> Feature),
     // Places a single block
     Decoration {
         decoration_block: BlockId,
         placed_on: HashSet<BlockId>,
-        can_replace: HashSet<BlockId>,
+        can_replace: Arc<HashSet<BlockId>>,
     },
     Tree(Tree),
     OreVein {
@@ -47,7 +51,7 @@ pub enum Blueprint {
         /// The number of ore blocks that are placed.
         count: u32,
         /// Which blocks the ore can be placed into.
-        can_replace: HashSet<BlockId>,
+        can_replace: Arc<HashSet<BlockId>>,
     },
 }
 
@@ -99,7 +103,8 @@ impl Blueprint {
                 can_replace: can_replace
                     .iter()
                     .map(|block_name| blocks.get_id(block_name))
-                    .collect::<HashSet<BlockId>>(),
+                    .collect::<HashSet<BlockId>>()
+                    .into(),
             },
             JsonBlueprint::Tree {
                 trunk_block,
@@ -137,7 +142,8 @@ impl Blueprint {
                 can_replace: can_replace
                     .iter()
                     .map(|block_name| blocks.get_id(block_name))
-                    .collect::<HashSet<BlockId>>(),
+                    .collect::<HashSet<BlockId>>()
+                    .into(),
             }),
             JsonBlueprint::OreVein {
                 ore_block,
@@ -149,7 +155,8 @@ impl Blueprint {
                 can_replace: can_replace
                     .iter()
                     .map(|block_name| blocks.get_id(block_name))
-                    .collect::<HashSet<BlockId>>(),
+                    .collect::<HashSet<BlockId>>()
+                    .into(),
             },
         }
     }
@@ -159,14 +166,14 @@ impl Blueprint {
     pub fn construct(
         &self,
         origin: BlockPosition,
-        chunk: &mut Chunk,
         surface: &Surface,
         rng: &mut Rng,
+        features: &mut Vec<Feature>,
     ) {
         match self {
             Blueprint::Collection(blueprints) => {
                 for blueprint in blueprints {
-                    blueprint.construct(origin, chunk, surface, rng);
+                    blueprint.construct(origin, surface, rng, features);
                 }
             }
             Blueprint::Distribution {
@@ -178,7 +185,7 @@ impl Blueprint {
                 for _ in 0..*count {
                     let position = origin + BlockPosition::from(feature_distribution.sample(rng));
                     if distribution.sample(position.y, rng) {
-                        blueprint.construct(position, chunk, surface, rng);
+                        blueprint.construct(position, surface, rng, features);
                     }
                 }
             }
@@ -187,8 +194,7 @@ impl Blueprint {
                 placed_on,
                 can_replace,
             } => {
-                let mut terrain_feature = TerrainFeature::default();
-                terrain_feature.can_replace.extend(can_replace);
+                let mut terrain_feature = Feature::new(can_replace);
 
                 let index = origin.as_chunk_index();
                 let index = index >> 4;
@@ -207,14 +213,12 @@ impl Blueprint {
 
                 terrain_feature.insert_block(position, *decoration_block);
 
-                terrain_feature.apply(chunk_position, chunk);
+                features.push(terrain_feature);
             }
             Blueprint::Generator(generator_function) => {
-                generator_function(origin, chunk);
+                features.push(generator_function(origin, rng));
             }
             Blueprint::Tree(tree) => {
-                let mut terrain_feature = TerrainFeature::default();
-
                 // The distribution goes over a 3d space, so we convert it to 2d and set the y to
                 // whatever the surface height is at that position.
                 let chunk_position = ChunkPosition::from(origin);
@@ -228,16 +232,14 @@ impl Blueprint {
                 let mut trunk_position = origin;
                 trunk_position.y = chunk_position.y + *surface_y as i32;
 
-                tree.construct(trunk_position, *surface_block, &mut terrain_feature, rng);
-
-                terrain_feature.apply(chunk_position, chunk);
+                features.extend(tree.construct(trunk_position, *surface_block, rng));
             }
             Blueprint::OreVein {
                 ore_block,
                 count,
                 can_replace,
             } => {
-                let mut terrain_feature = TerrainFeature::default();
+                let mut terrain_feature = Feature::new(can_replace);
 
                 // TODO: Implement as const when making rand lib
                 let directions = Choose::new(&[
@@ -255,9 +257,7 @@ impl Blueprint {
                     terrain_feature.insert_block(position, *ore_block)
                 }
 
-                terrain_feature.can_replace.extend(can_replace);
-
-                terrain_feature.apply(ChunkPosition::from(origin), chunk);
+                features.push(terrain_feature);
             }
         }
     }
@@ -545,7 +545,7 @@ struct Tree {
     // Which blocks the tree can grow from.
     soil_blocks: HashSet<BlockId>,
     // Which blocks the tree can replace when it grows.
-    can_replace: HashSet<BlockId>,
+    can_replace: Arc<HashSet<BlockId>>,
 }
 
 impl Tree {
@@ -553,7 +553,7 @@ impl Tree {
         &self,
         trunk_position: BlockPosition,
         height: i32,
-        terrain_feature: &mut TerrainFeature,
+        terrain_feature: &mut Feature,
         rng: &mut Rng,
     ) {
         // The lowest point on the trunk a branch can start at
@@ -592,14 +592,13 @@ impl Tree {
         &self,
         trunk_position: BlockPosition,
         surface_block: BlockId,
-        mut terrain_feature: &mut TerrainFeature,
         rng: &mut Rng,
-    ) {
+    ) -> Option<Feature> {
         if !self.soil_blocks.contains(&surface_block) {
-            return;
+            return None;
         }
 
-        terrain_feature.can_replace.extend(&self.can_replace);
+        let mut terrain_feature = Feature::new(&self.can_replace);
 
         // Construct the trunk
         let trunk_height = self.trunk_height + self.random_height.sample(rng);
@@ -620,7 +619,9 @@ impl Tree {
         self.foliage_style
             .place(trunk_end, &mut terrain_feature, rng);
 
-        self.branches(trunk_position, trunk_height, terrain_feature, rng);
+        self.branches(trunk_position, trunk_height, &mut terrain_feature, rng);
+
+        Some(terrain_feature)
     }
 }
 
@@ -638,12 +639,7 @@ enum FoliageStyle {
 }
 
 impl FoliageStyle {
-    fn place(
-        &self,
-        branch_tip: BlockPosition,
-        terrain_feature: &mut TerrainFeature,
-        rng: &mut Rng,
-    ) {
+    fn place(&self, branch_tip: BlockPosition, terrain_feature: &mut Feature, rng: &mut Rng) {
         match self {
             Self::Normal {
                 clipper,

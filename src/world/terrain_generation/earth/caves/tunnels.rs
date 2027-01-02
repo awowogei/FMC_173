@@ -6,7 +6,7 @@ use fmc::{
     world::chunk::{Chunk, ChunkPosition},
 };
 
-use crate::world::{blocks::Blocks, terrain_generation::CHUNK_HEIGHT};
+use crate::world::{blocks::Blocks, terrain_generation::earth::CHUNK_HEIGHT};
 
 const CAVES_WIDTH_FACTOR: usize = 4;
 const CAVES_HEIGHT_FACTOR: usize = 4;

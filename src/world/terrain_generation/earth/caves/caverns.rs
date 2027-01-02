@@ -8,7 +8,7 @@ use fmc::{
     world::chunk::{Chunk, ChunkPosition},
 };
 
-use crate::world::{blocks::Blocks, terrain_generation::CHUNK_HEIGHT};
+use crate::world::{blocks::Blocks, terrain_generation::earth::CHUNK_HEIGHT};
 
 // The grid's cell size, at most one cavern will be placed per cell
 const CELL_SIZE: IVec3 = IVec3::new(128, 64, 128);

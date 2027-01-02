@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
 use blocks::Blocks;
+use terrain_generation::{ChunkGenerator, earth::Earth};
 
 pub mod blocks;
 pub mod height_map;
@@ -30,10 +31,8 @@ fn setup(
     let properties = WorldProperties::load(database).unwrap_or(WorldProperties::default());
     commands.insert_resource(properties);
 
-    commands.insert_resource(WorldMap::new(terrain_generation::Earth::new(
-        settings.seed(),
-        &blocks,
-    )));
+    let earth = Earth::new(settings.seed(), &blocks);
+    commands.insert_resource(WorldMap::new(ChunkGenerator::new(earth)));
 }
 
 fn save_world_properties(database: Res<Database>, properties: Res<WorldProperties>) {
